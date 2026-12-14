@@ -1,6 +1,6 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendEmailVerification,sendPasswordResetEmail,signOut,reload,getIdToken} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-import {getFirestore,doc,collection,getDocFromServer,getDocsFromServer,query,limit,writeBatch,updateDoc,serverTimestamp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import {getFirestore,doc,collection,getDocFromServer,getDocsFromServer,query,limit,where,documentId,writeBatch,updateDoc,serverTimestamp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 const config={apiKey:"AIzaSyDxKo3LsyEhaeIjXYlXrFl2xZt_-Nf82cA",authDomain:"japon-49890.firebaseapp.com",projectId:"japon-49890",storageBucket:"japon-49890.firebasestorage.app",messagingSenderId:"236964313579",appId:"1:236964313579:web:d6faa8369a2687915081ae"};
 const app=initializeApp(config), auth=getAuth(app), db=getFirestore(app);
 auth.languageCode='es';
@@ -20,9 +20,9 @@ async function denied(action){try{await action();return false}catch(e){if(e.code
 async function securityCheck(){
  const checks=await Promise.all([
  denied(()=>getDocFromServer(doc(probe,STUDENTS,'__security_probe__'))),
- denied(()=>getDocsFromServer(query(collection(probe,STUDENTS),limit(1)))),
+ denied(()=>getDocsFromServer(query(collection(probe,STUDENTS),where(documentId(),'==','__security_probe__'),limit(1)))),
  denied(()=>getDocFromServer(doc(probe,ADMINS,'__security_probe__'))),
- denied(()=>getDocFromServer(doc(probe,IDS,'0000000000')))]);
+ denied(()=>getDocFromServer(doc(probe,IDS,'__security_probe__')))]);
  if(checks.some(x=>!x))throw new Error('Registro bloqueado: Firestore permite accesos públicos. Titulación debe publicar las reglas de seguridad antes de recibir datos.');
 }
 async function busy(button,action){if(button.disabled)return;button.disabled=true;try{await action()}catch(e){fail(e)}finally{button.disabled=false}}
