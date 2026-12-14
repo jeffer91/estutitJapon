@@ -1,51 +1,37 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function verified() {
-      return request.auth != null && request.auth.token.email_verified == true;
-    }
-    function admin() {
-      return verified() && exists(/databases/$(database)/documents/estutit_admins/$(request.auth.uid));
-    }
-    function own(uid) { return verified() && request.auth.uid == uid; }
     function txt(value, max) { return value is string && value.size() > 0 && value.size() <= max; }
     function email(value) { return txt(value, 254) && value.matches('^[^ @]+@[^ @]+[.][^ @]+$'); }
     function valid(d, uid) {
       return d.keys().hasAll(['uid','cedula','nombres','apellidos','carrera','modalidad','correoPersonal','celular','correoInstitucional','telegram','consentimiento','fechaRegistro','fechaActualizacion'])
         && d.keys().hasOnly(['uid','cedula','nombres','apellidos','carrera','modalidad','correoPersonal','celular','correoInstitucional','telegram','consentimiento','fechaRegistro','fechaActualizacion'])
-        && d.uid == uid && d.cedula is string && d.cedula.matches('^[0-9]{10}$')
+        && d.uid == uid && uid.matches('^[a-zA-Z0-9]{20}$')
+        && d.cedula is string && d.cedula.matches('^[0-9]{10}$')
         && txt(d.nombres,100) && txt(d.apellidos,100) && txt(d.carrera,160)
         && d.modalidad in ['Presencial','En línea','Intensivo','Trayectoria profesional']
         && email(d.correoPersonal) && email(d.correoInstitucional)
         && d.celular is string && d.celular.matches('^[+]?[0-9]{9,15}$')
         && d.telegram is string && d.telegram.size() <= 100
-        && d.consentimiento == true && d.fechaRegistro is timestamp && d.fechaActualizacion == request.time;
+        && d.consentimiento == true && d.fechaRegistro == request.time && d.fechaActualizacion == request.time;
     }
     match /estutit_estudiantes/{uid} {
-      allow get: if own(uid) || admin();
-      allow list: if admin();
-      allow create: if own(uid) && valid(request.resource.data,uid)
-        && request.resource.data.fechaRegistro == request.time
-        && request.resource.data.correoPersonal == request.auth.token.email
+      allow create: if valid(request.resource.data,uid)
         && !exists(/databases/$(database)/documents/estutit_cedulas/$(request.resource.data.cedula))
         && getAfter(/databases/$(database)/documents/estutit_cedulas/$(request.resource.data.cedula)).data.uid == uid;
-      allow update: if (own(uid) || admin()) && valid(request.resource.data,uid)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['correoPersonal','correoInstitucional','celular','telegram','fechaActualizacion']);
-      allow delete: if false;
-    }
-    match /estutit_cedulas/{cedula} {
-      allow create: if verified() && cedula.matches('^[0-9]{10}$')
-        && request.resource.data.keys().hasOnly(['uid'])
-        && request.resource.data.uid == request.auth.uid
-        && !exists(/databases/$(database)/documents/estutit_estudiantes/$(request.auth.uid))
-        && getAfter(/databases/$(database)/documents/estutit_estudiantes/$(request.auth.uid)).data.cedula == cedula;
       allow read, update, delete: if false;
     }
-    match /estutit_admins/{uid} {
-      allow get: if own(uid);
-      allow list, write: if false;
+    match /estutit_cedulas/{cedula} {
+      allow create: if cedula.matches('^[0-9]{10}$')
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid is string
+        && request.resource.data.uid.matches('^[a-zA-Z0-9]{20}$')
+        && !exists(/databases/$(database)/documents/estutit_estudiantes/$(request.resource.data.uid))
+        && getAfter(/databases/$(database)/documents/estutit_estudiantes/$(request.resource.data.uid)).data.cedula == cedula;
+      allow read, update, delete: if false;
     }
-    // Otras aplicaciones: añadir aquí sus reglas específicas, nunca una regla global permisiva.
+    match /estutit_admins/{uid} { allow read, write: if false; }
+    // Conservar reglas específicas seguras de otras apps, nunca un permiso global público.
     match /{document=**} { allow read, write: if false; }
   }
 }
