@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#492779"><title>EstuTit Japón | Titulación</title>
+<link rel="stylesheet" href="./styles.css">
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<header><div class="brand"><div class="brandmark" aria-hidden="true">J</div><div><b>UNIVERSITARIO JAPÓN</b><small>Departamento de Titulación</small></div></div><button id="logout" class="secondary" hidden>Cerrar sesión</button></header>
+<main>
+<section class="intro"><span class="eyebrow">PORTAL DE TITULACIÓN</span><h1>EstuTit Japón</h1><p>Tu espacio de atención y actualización de datos.</p></section>
+<div id="status" role="status" aria-live="polite" class="notice">Comprobando conexión y seguridad…</div>
+<section id="authPanel" class="panel narrow" hidden>
+<h2>Acceso al portal</h2><p>Utiliza tu correo personal y una contraseña. Verificaremos tu correo antes de registrar tus datos.</p>
+<form id="authForm"><label>Correo electrónico<input id="authEmail" type="email" required autocomplete="email" maxlength="254"></label>
+<label>Contraseña<input id="authPass" type="password" required minlength="6" autocomplete="current-password"></label>
+<div class="actions"><button type="submit">Iniciar sesión</button><button id="signup" type="button" class="secondary">Crear cuenta</button></div>
+<button type="button" id="reset" class="link">Olvidé mi contraseña</button></form>
+<p class="muted">El personal de Titulación utiliza este mismo acceso con una cuenta autorizada.</p>
+</section>
+<section id="verifyPanel" class="panel narrow" hidden><h2>Verifica tu correo</h2><p>Abre el enlace que recibirás en tu correo electrónico. Luego regresa a esta página.</p><div class="actions"><button id="verified">Ya verifiqué mi correo</button><button id="resend" class="secondary">Reenviar correo</button></div></section>
+<section id="studentPanel" class="panel" hidden>
+<div class="section-head"><div><span class="eyebrow">01 / MI PERFIL</span><h2 id="profileTitle">Registro de datos</h2></div><span class="tag" id="profileTag">Estudiante</span></div>
+<p id="profileHelp">Completa tus datos para que Titulación pueda comunicarse contigo.</p>
+<form id="studentForm">
+<div class="fields">
+<label>Cédula *<input name="cedula" required inputmode="numeric" pattern="[0-9]{10}" maxlength="10" placeholder="10 dígitos" autocomplete="off"></label>
+<label>Modalidad de estudios *<select name="modalidad" required><option value="">Selecciona una modalidad</option><option>Presencial</option><option>En línea</option><option>Intensivo</option><option>Trayectoria profesional</option></select></label>
+<label>Nombres *<input name="nombres" required maxlength="100" autocomplete="given-name"></label>
+<label>Apellidos *<input name="apellidos" required maxlength="100" autocomplete="family-name"></label>
+<label class="full">Carrera *<select name="carrera" id="career" required><option value="">Selecciona tu carrera</option></select></label>
+<label class="full" id="otherWrap" hidden>Especifica tu carrera *<input id="otherCareer" maxlength="160"></label>
+<label>Correo personal *<input name="correoPersonal" type="email" required maxlength="254" autocomplete="email"></label>
+<label>Celular *<input name="celular" type="tel" required maxlength="20" autocomplete="tel" placeholder="09XXXXXXXX"></label>
+<label>Correo institucional *<input name="correoInstitucional" type="email" required maxlength="254"></label>
+<label>Telegram (opcional)<input name="telegram" maxlength="100" placeholder="@usuario"></label>
+</div>
+<label class="check"><input type="checkbox" name="consentimiento" required> Autorizo el uso de estos datos para la gestión de mi proceso de titulación y el contacto institucional relacionado.</label>
+<p class="muted">Los campos con * son obligatorios. No compartas contraseñas ni documentos adicionales. Los datos de identidad podrán corregirse a través de Titulación.</p>
+<div class="actions"><button id="save" type="submit">Guardar datos</button></div>
+</form></section>
+<section id="adminPanel" class="panel" hidden>
+<div class="section-head"><div><span class="eyebrow">ADMINISTRACIÓN</span><h2>Estudiantes registrados</h2></div><span class="tag">Titulación</span></div>
+<div class="stats"><div><small>Total registrados</small><strong id="total">0</strong></div><div><small>Resultados filtrados</small><strong id="filtered">0</strong></div></div>
+<div class="fields filters"><label>Buscar<input id="search" type="search" placeholder="Cédula, nombre o correo"></label><label>Carrera<select id="careerFilter"><option value="">Todas</option></select></label><label>Modalidad<select id="modeFilter"><option value="">Todas</option><option>Presencial</option><option>En línea</option><option>Intensivo</option><option>Trayectoria profesional</option></select></label></div>
+<div class="actions"><button id="refresh" class="secondary">Actualizar</button><button id="export">Exportar CSV (Excel)</button></div>
+<div class="table-wrap"><table><thead><tr><th>Cédula</th><th>Estudiante</th><th>Carrera</th><th>Modalidad</th><th>Correo personal</th><th>Celular</th><th>Correo institucional</th><th>Telegram</th><th>Acción</th></tr></thead><tbody id="students"></tbody></table></div>
+<dialog id="editDialog"><form id="editForm"><h2>Actualizar contacto</h2><p id="editName"></p><label>Correo personal<input name="correoPersonal" type="email" required maxlength="254"></label><label>Celular<input name="celular" type="tel" required maxlength="20"></label><label>Correo institucional<input name="correoInstitucional" type="email" required maxlength="254"></label><label>Telegram<input name="telegram" maxlength="100"></label><div class="actions"><button>Guardar cambios</button><button type="button" class="secondary" id="cancelEdit">Cancelar</button></div></form></dialog>
+</section>
+</main><footer>Universitario Japón · Departamento de Titulación</footer>
+</body></html>
