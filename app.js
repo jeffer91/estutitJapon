@@ -20,7 +20,7 @@ async function securityCheck(){
  denied(()=>getDocFromServer(doc(db,STUDENTS,probeId))),
  denied(()=>getDocsFromServer(query(collection(db,STUDENTS),where(documentId(),'==',probeId),limit(1)))),
  denied(()=>getDocFromServer(doc(db,IDS,'0000000000')))]);
- if(checks.some(x=>!x))throw new Error('Registro temporalmente deshabilitado: Titulación debe proteger la base de datos antes de recibir información.');
+ if(checks.some(x=>!x))throw new Error('El registro no está disponible en este momento. Comunícate con Titulación.');
 }
 function fail(e){const msgs={'permission-denied':'No fue posible registrar los datos. Verifica la información o comunícate con Titulación si ya enviaste un registro.','unavailable':'No hay conexión con Firebase. Intenta nuevamente.'};status(msgs[e?.code]||e?.message||'No se pudo completar la operación.','error')}
 function data(){
