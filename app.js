@@ -15,10 +15,11 @@ $('career').addEventListener('change',other);
 function status(message,type=''){const n=$('status');n.textContent=message;n.className='notice'+(type?' '+type:'')}
 async function denied(action){try{await action();return false}catch(e){if(e.code==='permission-denied')return true;throw e}}
 async function securityCheck(){
+ const probeId=doc(collection(db,STUDENTS)).id;
  const checks=await Promise.all([
- denied(()=>getDocFromServer(doc(db,STUDENTS,'__security_probe__'))),
- denied(()=>getDocsFromServer(query(collection(db,STUDENTS),where(documentId(),'==','__security_probe__'),limit(1)))),
- denied(()=>getDocFromServer(doc(db,IDS,'__security_probe__')))]);
+ denied(()=>getDocFromServer(doc(db,STUDENTS,probeId))),
+ denied(()=>getDocsFromServer(query(collection(db,STUDENTS),where(documentId(),'==',probeId),limit(1)))),
+ denied(()=>getDocFromServer(doc(db,IDS,'0000000000')))]);
  if(checks.some(x=>!x))throw new Error('Registro temporalmente deshabilitado: Titulación debe proteger la base de datos antes de recibir información.');
 }
 function fail(e){const msgs={'permission-denied':'No fue posible registrar los datos. Verifica la información o comunícate con Titulación si ya enviaste un registro.','unavailable':'No hay conexión con Firebase. Intenta nuevamente.'};status(msgs[e?.code]||e?.message||'No se pudo completar la operación.','error')}
