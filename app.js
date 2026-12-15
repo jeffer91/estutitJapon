@@ -1,50 +1,38 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import {getFirestore,doc,collection,getDocFromServer,getDocsFromServer,query,limit,where,documentId,writeBatch,serverTimestamp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
-const config={apiKey:"AIzaSyDxKo3LsyEhaeIjXYlXrFl2xZt_-Nf82cA",authDomain:"japon-49890.firebaseapp.com",projectId:"japon-49890",storageBucket:"japon-49890.firebasestorage.app",messagingSenderId:"236964313579",appId:"1:236964313579:web:d6faa8369a2687915081ae"};
-const db=getFirestore(initializeApp(config));
-const $=id=>document.getElementById(id);
-const STUDENTS='estutit_estudiantes', IDS='estutit_cedulas';
-const careers=['Administración','Administración de Empresas','Administración de Empresas e Inteligencia de Negocios','Administración del Talento Humano','Automatización e Instrumentación','Contabilidad','Contabilidad y Asesoría Tributaria','Contabilidad y Tributación','Desarrollo de Software','Desarrollo e Innovación Empresarial','Educación Básica','Educación e Innovación','Educación Inclusiva','Educación Inicial','Enfermería','Enfermería Veterinaria','Entrenamiento Deportivo','Estética Integral','Gastronomía','Gestión del Talento Humano','Inteligencia Artificial','Marketing','Mecánica Automotriz','Odontología','Rehabilitación Física','Sistemas de Información y Ciberseguridad','Transporte y Movilidad Sostenible'].sort((a,b)=>a.localeCompare(b,'es'));
+import {getFirestore,doc,collection,getDocFromServer,getDocsFromServer,query,where,documentId,limit,setDoc,serverTimestamp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+const db=getFirestore(initializeApp({apiKey:"AIzaSyDxKo3LsyEhaeIjXYlXrFl2xZt_-Nf82cA",authDomain:"japon-49890.firebaseapp.com",projectId:"japon-49890",storageBucket:"japon-49890.firebasestorage.app",messagingSenderId:"236964313579",appId:"1:236964313579:web:d6faa8369a2687915081ae"}));
+const $=id=>document.getElementById(id),view=$('view'),status=$('status');
+const academic=['Carrera','Período académico','Modalidad de estudios','Modalidad de titulación','Sede'],studentHeaders=['Cédula',...academic],activityHeaders=['Actividad','Fecha inicio','Fecha fin','Observaciones'];
 const modes=['Presencial','En línea','Intensivo','Trayectoria profesional'];
-const form=$('studentForm'), field=name=>form.elements.namedItem(name);
-function option(value,label=value){const o=document.createElement('option');o.value=value;o.textContent=label;return o}
-for(const c of careers)$('career').append(option(c));
-$('career').append(option('__other__','Otra carrera (especificar)'));
-function other(){const isOther=$('career').value==='__other__';$('otherWrap').hidden=!isOther;$('otherCareer').required=isOther}
-$('career').addEventListener('change',other);
-function status(message,type=''){const n=$('status');n.textContent=message;n.className='notice'+(type?' '+type:'')}
+const requests='estutit_solicitudes';
+function el(tag,attrs={},...children){const n=document.createElement(tag);for(const [k,v] of Object.entries(attrs))if(v!=null&&v!==false)n.setAttribute(k,v===true?'':v);for(const c of children.flat(Infinity))if(c!=null)n.append(c instanceof Node?c:document.createTextNode(String(c)));return n}
+function show(msg='',kind=''){status.hidden=!msg;status.className='notice'+(kind?' '+kind:'');status.textContent=msg}
+function btn(label,fn,secondary=false){const b=el('button',{type:'button',class:secondary?'secondary':''},label);b.onclick=async()=>{b.disabled=true;show();try{await fn()}catch(e){show(e.message||'No se pudo completar la operación.','error')}finally{b.disabled=false}};return b}
+function panel(title,...children){return el('section',{class:'panel'},el('h2',{},title),children)}
+function actions(...children){return el('div',{class:'actions'},children)}
+function field(label,name,attrs={}){return el('label',{},label,el('input',{name,...attrs}))}
+function table(headers,rows){return el('div',{class:'table-wrap'},el('table',{},el('thead',{},el('tr',{},headers.map(h=>el('th',{},h)))),el('tbody',{},rows.map(r=>el('tr',{},r.map(c=>el('td',{},c??'')))))))}
+function requireOk(v,msg){if(!v)throw new Error(msg)}
 async function denied(action){try{await action();return false}catch(e){if(e.code==='permission-denied')return true;throw e}}
-async function securityCheck(){
- const probeId=doc(collection(db,STUDENTS)).id;
- const checks=await Promise.all([
- denied(()=>getDocFromServer(doc(db,STUDENTS,probeId))),
- denied(()=>getDocsFromServer(query(collection(db,STUDENTS),where(documentId(),'==',probeId),limit(1)))),
- denied(()=>getDocFromServer(doc(db,IDS,'0000000000')))]);
- if(checks.some(x=>!x))throw new Error('El registro no está disponible en este momento. Comunícate con Titulación.');
-}
-function fail(e){const msgs={'permission-denied':'No fue posible registrar los datos. Verifica la información o comunícate con Titulación si ya enviaste un registro.','unavailable':'No hay conexión con Firebase. Intenta nuevamente.'};status(msgs[e?.code]||e?.message||'No se pudo completar la operación.','error')}
-function data(){
- const val=k=>field(k).value.trim();
- const cedula=val('cedula'), nombres=val('nombres'), apellidos=val('apellidos'), modalidad=val('modalidad'), carrera=val('carrera')==='__other__'?$('otherCareer').value.trim():val('carrera');
- const correoPersonal=val('correoPersonal'), correoInstitucional=val('correoInstitucional'), celular=val('celular').replace(/[\s()-]/g,''), telegram=val('telegram');
- const email=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
- if(!/^\d{10}$/.test(cedula)||!nombres||!apellidos||!carrera||!modes.includes(modalidad)||!field('consentimiento').checked)throw new Error('Completa correctamente los campos obligatorios.');
- if(!email.test(correoPersonal)||!email.test(correoInstitucional))throw new Error('Verifica ambos correos electrónicos.');
- if(!/^\+?\d{9,15}$/.test(celular))throw new Error('Ingresa un celular válido de 9 a 15 dígitos.');
- return {cedula,nombres,apellidos,carrera,modalidad,correoPersonal,correoInstitucional,celular,telegram,consentimiento:true,fechaRegistro:serverTimestamp(),fechaActualizacion:serverTimestamp()};
-}
-form.addEventListener('submit',async e=>{
- e.preventDefault();const save=$('save');if(save.disabled)return;save.disabled=true;
- try{
-  const values=data();status('Enviando información…');await securityCheck();
-  const ref=doc(collection(db,STUDENTS));
-  const batch=writeBatch(db);
-  batch.set(ref,{...values,uid:ref.id});
-  batch.set(doc(db,IDS,values.cedula),{uid:ref.id});
-  await batch.commit();
-  form.reset();other();$('studentPanel').hidden=true;$('successPanel').hidden=false;
-  status('Registro enviado correctamente.','ok');$('successPanel').scrollIntoView({behavior:'smooth',block:'start'});
- }catch(e){fail(e)}finally{save.disabled=false}
-});
-$('newRegistration').onclick=()=>{$('successPanel').hidden=true;$('studentPanel').hidden=false;status('Completa tus datos para enviar el registro.');$('studentPanel').scrollIntoView({behavior:'smooth',block:'start'})};
-(async()=>{try{await securityCheck();$('save').disabled=false;status('Completa tus datos. No necesitas cuenta ni contraseña.')}catch(e){fail(e);$('save').disabled=true}})();
+async function securityCheck(){const col=collection(db,requests),id=doc(col).id;const checks=await Promise.all([denied(()=>getDocFromServer(doc(col,id))),denied(()=>getDocsFromServer(query(col,where(documentId(),'==',id),limit(1)))),denied(()=>getDocFromServer(doc(db,'estutit_estudiantes',id))),denied(()=>getDocsFromServer(query(collection(db,'estutit_estudiantes'),where(documentId(),'==',id),limit(1)))),denied(()=>getDocFromServer(doc(db,'estutit_cedulas','0000000000')))]);requireOk(checks.every(Boolean),'El registro todavía no está habilitado. Contacta a Titulación.')}
+function student(){const form=el('form',{},el('div',{class:'fields'},field('Cédula *','cedula',{required:true,inputmode:'numeric',pattern:'[0-9]{10}',maxlength:10}),field('Nombres *','nombres',{required:true,maxlength:100}),field('Apellidos *','apellidos',{required:true,maxlength:100}),field('Celular *','celular',{required:true,type:'tel',maxlength:20}),field('Correo personal *','correoPersonal',{required:true,type:'email',maxlength:254}),field('Correo institucional *','correoInstitucional',{required:true,type:'email',maxlength:254}),field('Telegram (opcional)','telegram',{maxlength:100})),el('label',{class:'check'},el('input',{type:'checkbox',name:'consentimiento',required:true}),'Autorizo el uso de estos datos para la gestión de mi titulación y el contacto institucional.'),el('button',{type:'submit'},'Enviar solicitud'));
+form.onsubmit=async e=>{e.preventDefault();const b=form.querySelector('button');b.disabled=true;show();try{await securityCheck();const d=Object.fromEntries(new FormData(form));for(const k of Object.keys(d))d[k]=d[k].trim();d.celular=d.celular.replace(/[\s()-]/g,'');requireOk(/^\d{10}$/.test(d.cedula)&&d.nombres&&d.apellidos&&/^\+?\d{9,15}$/.test(d.celular),'Verifica los datos obligatorios.');d.consentimiento=true;const r=doc(collection(db,requests));await setDoc(r,{...d,estado:'Pendiente de aprobación',fechaRegistro:serverTimestamp()});form.reset();show('Solicitud enviada. Titulación verificará tu identidad y asignará tus datos académicos.','ok')}catch(err){show(err.code==='permission-denied'?'No se pudo enviar la solicitud. Contacta a Titulación.':err.message,'error')}finally{b.disabled=false}};
+view.replaceChildren(panel('Registro estudiantil',el('p',{class:'muted'},'Titulación asignará tu carrera, período, modalidades y sede. No envíes contraseñas ni PIN por este formulario.'),form),panel('Mi cronograma',el('p',{class:'muted'},'La consulta personalizada mediante PIN aún no está habilitada. Titulación te informará cuando esté disponible.')))}
+let xl;
+async function excel(){if(!xl)xl=import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs').catch(e=>{xl=null;throw new Error('No se pudo cargar el lector Excel.')});return xl}
+async function download(filename,sheets){const X=await excel(),w=X.utils.book_new();for(const [name,rows] of Object.entries(sheets)){const s=X.utils.aoa_to_sheet(rows);s['!cols']=rows[0].map(h=>({wch:Math.max(18,String(h).length+4)}));X.utils.book_append_sheet(w,s,name)}X.writeFileXLSX(w,filename,{compression:true})}
+const clean=v=>String(v??'').normalize('NFC').trim().replace(/\s+/g,' ');
+function iso(v,X){if(typeof v==='number'){const d=X.SSF.parse_date_code(v);requireOk(d,'Fecha Excel inválida.');v=d.y+'-'+String(d.m).padStart(2,'0')+'-'+String(d.d).padStart(2,'0')}v=clean(v);const d=new Date(v+'T00:00:00Z');requireOk(/^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(d.valueOf())&&d.toISOString().slice(0,10)===v,'Fecha inválida: '+v);return v}
+async function read(file){requireOk(file&&file.name.toLowerCase().endsWith('.xlsx')&&file.size<=5e6,'Selecciona un archivo .xlsx de hasta 5 MB.');const X=await excel();const w=X.read(await file.arrayBuffer(),{type:'array'});requireOk(!w.Workbook?.WBProps?.date1904,'Usa fechas de la plantilla (sistema 1900).');return {X,w}}
+function rows(X,w,name,headers){const s=w.Sheets[name];requireOk(s,'Falta la hoja '+name);const range=X.utils.decode_range(s['!ref']||'A1');requireOk(range.e.r<=5000&&range.e.c<=30,'La hoja excede el tamaño admitido.');for(const [k,v] of Object.entries(s))if(!k.startsWith('!'))requireOk(!v.f,'No se admiten fórmulas.');const a=X.utils.sheet_to_json(s,{header:1,raw:true,defval:'',blankrows:false});requireOk(a.length&&headers.every((h,i)=>clean(a[0][i])===h),'Encabezados incorrectos en '+name);return a.slice(1).filter(r=>r.some(v=>clean(v))).map(r=>headers.map((h,i)=>h==='Cédula'&&typeof r[i]==='number'?String(r[i]).padStart(10,'0'):['Fecha inicio','Fecha fin'].includes(h)?iso(r[i],X):clean(r[i])))}
+let localStudents=new Map(),localSchedules=new Map();
+const key=a=>JSON.stringify(a.map(x=>clean(x).toLocaleLowerCase('es')));
+function preview(headers,data){let p=0;const area=el('div');function render(){area.replaceChildren(table(headers,data.slice(p*10,p*10+10)),actions(btn('Anterior',()=>{p=Math.max(0,p-1);render()},true),el('span',{class:'muted'},'Página '+(p+1)+' de '+Math.max(1,Math.ceil(data.length/10))),btn('Siguiente',()=>{p=Math.min(Math.max(0,Math.ceil(data.length/10)-1),p+1);render()},true)))}render();return area}
+function admin(){document.title='EstuTit Japón | Administración';$('title').textContent='Administración';$('subtitle').textContent='Departamento de Titulación';const main=el('div'),stats=el('p',{class:'muted'});function refresh(){stats.textContent='En esta sesión local: '+localStudents.size+' estudiantes · '+localSchedules.size+' cronogramas.'}
+const sf=el('input',{type:'file',accept:'.xlsx','aria-label':'Excel de estudiantes'}),sp=el('div');
+const cf=el('input',{type:'file',accept:'.xlsx','aria-label':'Excel de cronograma'}),cp=el('div');
+const consoleLink=el('a',{href:'https://console.firebase.google.com/project/japon-49890/firestore/data',target:'_blank',rel:'noopener noreferrer',class:'console-link'},'Abrir Firebase — administración privada');
+const stu=panel('Estudiantes',actions(btn('Descargar plantilla',()=>download('Plantilla_estudiantes.xlsx',{Estudiantes:[studentHeaders]}),true),btn('Exportar base local',()=>download('Estudiantes_local.xlsx',{Estudiantes:[studentHeaders,...localStudents.values()]}),true)),sf,actions(btn('Validar y visualizar',async()=>{sp.replaceChildren();const {X,w}=await read(sf.files[0]);const input=rows(X,w,'Estudiantes',studentHeaders);requireOk(input.length>0,'El archivo no contiene estudiantes.');const next=new Map(localStudents),seen=new Set();let created=0,updated=0;for(const r of input){requireOk(/^\d{10}$/.test(r[0])&&!seen.has(r[0]),'Cédula inválida o duplicada: '+r[0]);seen.add(r[0]);const old=next.get(r[0]);const merged=r.map((v,i)=>v||old?.[i]||'');requireOk(merged.every(Boolean)&&modes.includes(merged[3]),'Datos académicos incompletos: '+r[0]);old?updated++:created++;next.set(r[0],merged)}sp.append(el('p',{},'Nuevos: '+created+' · Actualizados: '+updated+' · Conservados: '+(localStudents.size-updated)),preview(studentHeaders,[...next.values()]),btn('Confirmar actualización local',()=>{localStudents=next;refresh();sp.replaceChildren();show('Archivo validado y actualizado solo en esta sesión local.','ok')}))})),sp);
+const sch=panel('Cronogramas',actions(btn('Descargar plantilla',()=>download('Plantilla_cronograma.xlsx',{'Información general':[academic],Cronograma:[activityHeaders]}),true)),cf,actions(btn('Validar y visualizar',async()=>{cp.replaceChildren();const {X,w}=await read(cf.files[0]);const m=rows(X,w,'Información general',academic),a=rows(X,w,'Cronograma',activityHeaders);requireOk(m.length===1&&m[0].every(Boolean)&&modes.includes(m[0][2]),'Completa una fila válida de información general.');requireOk(a.length>0&&a.length<=250,'Incluye entre 1 y 250 actividades.');const seen=new Set();for(const r of a){const k=r[0].toLocaleLowerCase('es');requireOk(k&&!seen.has(k)&&r[1]<=r[2],'Actividad repetida, vacía o fechas incorrectas: '+r[0]);seen.add(k)}a.sort((x,y)=>x[1].localeCompare(y[1]));cp.append(el('p',{},m[0].join(' · ')),preview(activityHeaders,a),btn('Confirmar reemplazo local',()=>{localSchedules.set(key(m[0]),{meta:m[0],activities:a});refresh();cp.replaceChildren();show('Cronograma actualizado localmente. No se ha publicado en Firebase.','ok')}))})),cp,actions(btn('Visualizar cronogramas locales',()=>{cp.replaceChildren(...[...localSchedules.values()].map(x=>panel(x.meta.join(' · '),preview(activityHeaders,x.activities),btn('Descargar Excel',()=>download('Cronograma_local.xlsx',{'Información general':[academic,x.meta],Cronograma:[activityHeaders,...x.activities]}),true))))},true)));
+refresh();view.replaceChildren(panel('Gestión administrativa',el('p',{class:'notice'},'Herramientas locales de preparación. Esta página no autentica usuarios ni consulta datos privados. La gestión real de Firestore se realiza en la consola con tu cuenta autorizada. Usa archivos ficticios mientras se completa la seguridad.'),consoleLink,stats),stu,sch,el('p',{class:'muted'},'Los archivos se procesan en el navegador; no se guardan ni se publican en Firebase. Al cerrar o recargar se pierde la sesión local. Exporta los resultados antes de salir.'))}
+if(new URLSearchParams(location.search).get('area')==='admin')admin();else student();

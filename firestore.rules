@@ -30,6 +30,35 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/estutit_estudiantes/$(request.resource.data.uid)).data.cedula == cedula;
       allow read, update, delete: if false;
     }
+
+    // Solicitud pública de solo creación, sin PIN ni datos académicos.
+    match /estutit_solicitudes/{id} {
+      allow create: if id.matches('^[a-zA-Z0-9]{20}/{uid} { allow read, write: if false; }
+    // Conservar reglas específicas seguras de otras apps, nunca un permiso global público.
+    match /{document=**} { allow read, write: if false; }
+  }
+}
+)
+        && request.resource.data.keys().hasOnly(['cedula','nombres','apellidos','correoPersonal','correoInstitucional','celular','telegram','consentimiento','estado','fechaRegistro'])
+        && request.resource.data.cedula is string && request.resource.data.cedula.matches('^[0-9]{10}/{uid} { allow read, write: if false; }
+    // Conservar reglas específicas seguras de otras apps, nunca un permiso global público.
+    match /{document=**} { allow read, write: if false; }
+  }
+}
+)
+        && txt(request.resource.data.nombres,100) && txt(request.resource.data.apellidos,100)
+        && email(request.resource.data.correoPersonal) && email(request.resource.data.correoInstitucional)
+        && request.resource.data.celular is string && request.resource.data.celular.matches('^[+]?[0-9]{9,15}/{uid} { allow read, write: if false; }
+    // Conservar reglas específicas seguras de otras apps, nunca un permiso global público.
+    match /{document=**} { allow read, write: if false; }
+  }
+}
+)
+        && request.resource.data.telegram is string && request.resource.data.telegram.size() <= 100
+        && request.resource.data.consentimiento == true
+        && request.resource.data.estado == 'Pendiente de aprobación' && request.resource.data.fechaRegistro == request.time;
+      allow read, update, delete: if false;
+    }
     match /estutit_admins/{uid} { allow read, write: if false; }
     // Conservar reglas específicas seguras de otras apps, nunca un permiso global público.
     match /{document=**} { allow read, write: if false; }

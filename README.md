@@ -1,19 +1,12 @@
-# EstuTit Japón
+# EstuTit Japón — Firebase Spark sin Authentication
 
-Portal público de registro del Departamento de Titulación. No usa Firebase Authentication ni solicita cuenta o contraseña. Cloud Firestore, proyecto japon-49890.
+Entradas de GitHub Pages:
+- Estudiantes: https://jeffer91.github.io/estutitJapon/
+- Herramientas administrativas: https://jeffer91.github.io/estutitJapon/?area=admin
+- Administración privada real: https://console.firebase.google.com/project/japon-49890/firestore/data
 
-## Activación obligatoria
-1. En Firebase Console > Firestore > Reglas, publicar el contenido de firestore.rules. Si el proyecto es compartido, revisar y preservar reglas seguras específicas de otras aplicaciones; eliminar toda regla global permisiva. Las reglas solapadas se evalúan con OR. Probar en emulador antes de recibir datos reales.
-2. Probar con datos ficticios: envío sin cuenta, confirmación, rechazo de cédula duplicada, rechazo de lectura/listado/edición/borrado desde cualquier cliente, rechazo de campos inválidos. El portal bloquea el envío si detecta lectura pública de las colecciones, pero esa comprobación no sustituye reglas y pruebas.
-3. Consultar y corregir registros desde Firebase Console con una cuenta de Google que tenga permisos IAM adecuados. No exponer listados o una clave de administrador en GitHub Pages. El panel administrativo web queda retirado hasta definir un acceso privado seguro.
-4. El formulario público no verifica titularidad de cédula ni correos; contrastar registros con SGA. Puede recibir spam o registros falsos; evaluar App Check y controles de abuso antes de difusión masiva. Validar catálogo de carreras y aviso de privacidad con el instituto.
+La rama main no usa Authentication, Cloud Functions ni Render. El estudiante envía una solicitud pendiente de aprobación. No se recopila PIN ni se abre lectura pública. Para activar el registro, publicar firestore.rules en Firebase Console después de revisar cualquier otra aplicación que comparta el proyecto y eliminar reglas públicas solapadas. El chequeo del navegador no sustituye las reglas ni las pruebas de acceso. No se han desplegado reglas ni efectuado pruebas reales. La solicitud pública no verifica identidad ni previene todos los abusos o duplicados; revisar cada solicitud antes de asignar datos.
 
-## Publicación
-Settings > Pages > Source: GitHub Actions. El workflow pages.yml publica desde main. URL prevista: https://jeffer91.github.io/estutitJapon/
+El área administrativa de Pages únicamente prepara Excel en memoria del navegador: descarga plantillas, valida y visualiza, combina datos académicos por cédula conservando filas ausentes y celdas vacías, reemplaza cronogramas coincidentes y permite descargar resultados locales. No tiene acceso a datos privados de Firebase, no es un inicio de sesión administrativo y no publica cronogramas. La consola de Firebase, protegida por permisos IAM, es el único acceso administrativo a los registros reales. Probar con datos ficticios. El lector Excel se carga desde CDN oficial de SheetJS; revisar dependencia antes del uso institucional.
 
-## Colecciones
-- estutit_estudiantes/{id}: perfil con ID aleatorio generado por Firestore (campo uid conserva el nombre anterior por compatibilidad).
-- estutit_cedulas/{cedula}: reserva única vinculada al ID, creada atómicamente con el perfil.
-- Los registros antiguos, si existen, no se borran. Las reservas existentes se conservan.
-Modalidades: Presencial, En línea, Intensivo, Trayectoria profesional. Telegram opcional. Catálogo preliminar con opción Otra carrera.
-No incluye aún solicitudes, convocatorias ni integración con Telegram.
+Pendiente: autenticación segura por PIN y cronogramas personalizados, aprobación y publicación sincronizadas, estadísticas reales. No se puede hacer una autorización segura basada en un PIN corto exclusivamente con Firestore público. No se ha almacenado el PIN administrativo ni se ha abierto ninguna colección a lecturas públicas. Las colecciones anteriores se conservan; no hay migración automática.
