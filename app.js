@@ -309,6 +309,31 @@ const localNotice=el('p',{class:'notice muted'},'Modo local: usa únicamente dat
 let actas;
 const tabs=navigation([['cronogramas','Cronograma'],['requisitos','Requisitos'],['titulacion','Titulación'],['estudiantes','Estudiantes'],['actas','Actas de evaluación']],'cronogramas',body,(k,b)=>{summary.setAttribute('aria-pressed',String(k==='inicio'));localNotice.hidden=k==='actas';if(k==='actas')b.replaceChildren(actas??=adminActas(db,{excel,download}));else if(k==='inicio')b.replaceChildren(localDashboard(),panel('Administración privada',consoleLink,stats));else if(k==='estudiantes')b.replaceChildren(stu,progressPanel(),studentPreviewPanel());else if(k==='cronogramas')b.replaceChildren(sch);else if(k==='requisitos')b.replaceChildren(requirementsPanel());else b.replaceChildren(titPanel(refresh))});
 refresh();view.replaceChildren(tabs.node,localNotice,body);tabs.select('cronogramas')}
+function testSchedule(){
+ document.title='EstuTit Japón | Prueba de cronograma';$('subtitle').textContent='Cronograma de prueba';
+ const key='estutit-prueba-cronograma-v1', duration=10*60*1000, length=5*60*1000, title='PRUEBA · Actividad de titulación';
+ let start=0, timer;
+ try{const saved=Number(sessionStorage.getItem(key));if(Number.isFinite(saved)&&saved>0)start=saved}catch{}
+ const count=el('strong',{class:'stat-num'}),when=el('p',{class:'muted'}),state=el('p',{'aria-live':'polite'}),links=el('div',{class:'actions'});
+ const format=new Intl.DateTimeFormat('es-EC',{timeZone:CAL_TZ,dateStyle:'medium',timeStyle:'medium'});
+ function calendarLink(){const dates=calendarStamp(new Date(start))+'/'+calendarStamp(new Date(start+length));return 'https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:title,dates,ctz:CAL_TZ,details:'Actividad ficticia de prueba de EstuTit Japón. Configura una notificación a la hora de inicio antes de guardar.'}).toString()}
+ function downloadTest(){const stamp=calendarStamp(new Date(start)),end=calendarStamp(new Date(start+length));
+  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//EstuTit Japon//Prueba//ES','CALSCALE:GREGORIAN','BEGIN:VEVENT','UID:prueba-'+start+'@estutitjapon','DTSTAMP:'+calendarStamp(new Date()),'DTSTART:'+stamp,'DTEND:'+end,'SUMMARY:'+icsEscape(title),'DESCRIPTION:'+icsEscape('Actividad ficticia de prueba. No corresponde a una fecha institucional.'),'BEGIN:VALARM','ACTION:DISPLAY','TRIGGER:PT0M','DESCRIPTION:Inicia la actividad de prueba','END:VALARM','END:VEVENT','END:VCALENDAR'];
+  const url=URL.createObjectURL(new Blob([lines.map(foldIcs).join('\r\n')+'\r\n'],{type:'text/calendar;charset=utf-8'}));const a=el('a',{href:url,download:'PRUEBA_EstuTit_10_minutos.ics'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }
+ function renderLinks(){links.replaceChildren(start?el('a',{href:calendarLink(),target:'_blank',rel:'noopener noreferrer',class:'calendar-link'},'Añadir a Google Calendar'):null,start?btn('Descargar .ics',downloadTest,true):null)}
+ function tick(){if(!start){count.textContent='10:00';when.textContent='Pulsa Iniciar prueba para fijar la hora.';state.textContent='Sin iniciar';return}
+  const seconds=Math.max(0,Math.ceil((start-Date.now())/1000));
+  count.textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
+  when.textContent='Inicio: '+format.format(new Date(start))+' · hora de Ecuador';
+  const current=seconds?'Programada':Date.now()<start+length?'¡La actividad de prueba ha iniciado!':'Actividad de prueba finalizada.';
+  if(state.textContent!==current)state.textContent=current;
+ }
+ function begin(){start=Date.now()+duration;try{sessionStorage.setItem(key,String(start))}catch{}renderLinks();tick()}
+ const startButton=btn('Iniciar / reiniciar prueba',begin);
+ view.replaceChildren(panel('Mi cronograma · Prueba',el('p',{class:'notice'},'Modo de prueba local. No se guardan datos ni se consulta Firebase.'),el('div',{class:'mini-card'},el('h3',{},title),count,when,state),actions(startButton),links,el('p',{class:'muted'},'Para comprobar el aviso de Google Calendar, añade la actividad, configura una notificación a la hora de inicio y guarda el evento. La cuenta regresiva del portal se actualiza mientras esta página esté abierta.')),el('a',{href:'./',class:'calendar-link'},'Volver al portal de estudiantes'));
+ renderLinks();tick();timer=setInterval(tick,250);window.addEventListener('pagehide',()=>clearInterval(timer),{once:true});
+}
 const area=new URLSearchParams(location.search).get('area');
-if(area==='admin')admin();else if(area==='docente'){document.title='EstuTit Japón | Docentes';$('subtitle').textContent='Portal docente · Evaluación';teacherActas(db,view)}else student();
+if(area==='prueba-cronograma')testSchedule();else if(area==='admin')admin();else if(area==='docente'){document.title='EstuTit Japón | Docentes';$('subtitle').textContent='Portal docente · Evaluación';teacherActas(db,view)}else student();
 
