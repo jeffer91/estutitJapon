@@ -46,3 +46,11 @@ Botón junto a Mi perfil, exportación ICS del cronograma y convocatorias confir
 5. Las reglas se guardan en este repositorio, pero no se han publicado en el proyecto Firebase; la activación requiere permisos y pruebas reales. No cargar registros reales hasta verificar las reglas y el acceso. Las firmas manuscritas deben recabarse sobre el PDF conforme al procedimiento institucional.
 
 Pruebas del núcleo: `node --test actas-test.mjs`.
+
+
+## Cronogramas generales conectados a Firebase
+La pestaña Cronograma consulta la colección `estutit_cronogramas_publicos` del proyecto `japon-49890` mediante una consulta con `publicado == true` y paginación (100 por consulta, máximo 500). No usa la cédula ni lee expedientes individuales. Los filtros son carrera, período, modalidad de estudios, modalidad de titulación y sede. El cronograma seleccionado habilita avisos generales, cuenta regresiva y exportación a Google Calendar. El Resumen y el progreso individual permanecen separados y sin datos privados hasta autenticación.
+
+**Activación:** revisar las reglas vigentes en Firebase Console y añadir únicamente el bloque `match /estutit_cronogramas_publicos/{id}` de `firestore.rules` dentro de `match /databases/{database}/documents`. No sustituir las reglas de otras aplicaciones del proyecto. La lectura es pública solo para documentos publicados; escritura por navegador denegada. Las cuentas IAM pueden publicar y deben garantizar que el contenido sea exclusivamente general. La regla del repositorio no se despliega automáticamente.
+
+En Administración → Cronograma: cargar Excel, validar y descargar «Preparar JSON público para Firebase». Se excluyen las observaciones del Excel. Revisar los títulos y todos los campos para eliminar cédulas, nombres de estudiantes, calificaciones y convocatorias individuales. Publicar un documento por grupo en la colección indicada mediante Firebase Console (o el script IAM incluido: `node publicar-cronograma.mjs cronograma_publico.json --confirmar-publicacion`, con gcloud autenticado y permisos de Firestore). El script sin la bandera solo valida y muestra el ID. Para retirar un cronograma, establecer `publicado=false` en Firebase Console. No se publican calendarios ficticios ni datos automáticamente.

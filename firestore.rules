@@ -51,6 +51,13 @@ service cloud.firestore {
     function actasAdmin() {
       return verified() && exists(/databases/$(database)/documents/estutit_admins/$(request.auth.uid));
     }
+    // Solo colección deliberadamente pública de calendarios de grupo. Escrituras por IAM.
+    match /estutit_cronogramas_publicos/{id} {
+      allow get: if resource.data.publicado == true;
+      allow list: if request.query.limit != null && request.query.limit <= 100
+        && resource.data.publicado == true;
+      allow create, update, delete: if false;
+    }
     match /estutit_admins/{uid} {
       allow get: if verified() && request.auth.uid == uid;
       allow list, create, update, delete: if false;
