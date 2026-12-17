@@ -111,9 +111,29 @@ export function adminActas(db,{excel,download}){
  loginPanel(db,setup,'admin',async(f,user,content,current)=>{authenticated=f;showStaged();content.replaceChildren(box('Actas publicadas',actions(button('Actualizar calificaciones',()=>refreshRemote(f),true),exportData,button('Descargar actas completas (ZIP)',()=>downloadActasZip(summaryRows(remote,evaluations).filter(x=>finalGrade(x.slots)!=null)),true),button('Imprimir actas completas',()=>printActas(summaryRows(remote,evaluations).filter(x=>finalGrade(x.slots)!=null)),true)),query,recordArea));await refreshRemote(f);f.onAuthStateChanged(f.auth,u=>{if(!u||u.uid!==user.uid){authenticated=null;remote=[];evaluations.clear();showStaged();previewArea.replaceChildren();recordArea.replaceChildren()}})},c);
  root.append(c.notice,box('Actas de evaluación · Examen complexivo',e('p',{class:'muted'},'Carga masiva del componente práctico. El enlace docente requiere una cuenta verificada y solo muestra asignaciones de ese correo.'),actions(spreadsheet,copy,e('a',{class:'console-link',href:link(),target:'_blank',rel:'noopener noreferrer'},'Abrir portal docente')),field('Cargar Excel',file),actions(prepare),importArea),setup,previewArea);showStaged();return root;
 }
+
+function demoActas(container){
+ const a={id:'DEMO',cedula:'0000000000',student:'Estudiante de prueba',career:'Contabilidad',topic:'Caso de ejemplo',day:'2026-12-18',start:'09:30',end:'10:00',tribunal:[{name:'Docente de prueba 1'},{name:'Docente de prueba 2'},{name:'Docente de prueba 3'}]};
+ const c=controls(),{say,button}=c,slots=[null,null,null],root=e('div'),editor=e('div'),preview=e('div');
+ const select=e('select',{'aria-label':'Evaluador de prueba'},a.tribunal.map((t,i)=>e('option',{value:i},t.name)));
+ function render(){
+  const i=Number(select.value),saved=slots[i],inputs=CRITERIOS.map(([label,max],j)=>e('input',{type:'number',min:0,max,step:'0.01',required:true,value:saved?.scores[j]??null,'aria-label':label,disabled:!!saved}));
+  const total=e('strong',{class:'stat-num'},saved?formatGrade(scoreTotal(saved.scores))+' / 10':'— / 10');
+  const values=()=>inputs.map(n=>n.value.trim()===''?NaN:Number(n.value));
+  inputs.forEach(n=>n.oninput=()=>{const s=values();total.textContent=scoresValid(s)?formatGrade(scoreTotal(s))+' / 10':'— / 10'});
+  editor.replaceChildren(box('Rúbrica individual · Prueba',e('h3',{},a.student),e('p',{},a.career+' · '+a.topic+' · '+a.day+' · '+a.start+' a '+a.end),field('Evaluador',select),e('div',{class:'acta-score-fields'},CRITERIOS.map(([label,max],j)=>field(label+' ('+max+(max===1?' punto)':' puntos)'),inputs[j]))),e('div',{class:'section-head'},e('strong',{},'Calificación individual'),total),
+   saved?e('p',{class:'notice ok'},'Evaluación de prueba registrada. Selecciona otro evaluador.'):actions(button('Registrar evaluación de prueba',()=>{const s=values();check(scoresValid(s),'Completa los cinco criterios con notas válidas.');slots[i]={scores:s};render();say('Evaluación de prueba registrada únicamente en esta página.','ok')}))));
+  const final=finalGrade(slots);
+  preview.replaceChildren(box('Acta de ejemplo',e('p',{class:'muted'},'Evaluaciones completadas: '+slots.filter(Boolean).length+' / 3 · Promedio provisional: '+(final==null?'Pendiente':formatGrade(final)+' / 10')),e('div',{class:'actas-module'},e('div',{class:'acta-preview'},actaNode(a,slots)))));
+ }
+ select.onchange=render;
+ container.replaceChildren(c.notice,box('Demostración docente',e('p',{class:'notice'},'Solo datos ficticios. No requiere cuenta ni publica información en Firebase. Los resultados se pierden al recargar.'),actions(e('a',{class:'console-link',href:'./?area=docente'},'Volver al acceso docente'),button('Reiniciar prueba',()=>{slots.fill(null);select.value='0';render()},true))),root,editor,preview);render();
+}
+
 export function teacherActas(db,container){
+ if(new URLSearchParams(location.search).get('demo')==='1'){demoActas(container);return}
  const c=controls(),{say,button}=c,root=e('div'),portal=e('div');
- container.replaceChildren(c.notice,root);
+ container.replaceChildren(c.notice,root,box('Probar el formulario',e('p',{class:'muted'},'Simula las tres evaluaciones con un estudiante ficticio, sin guardar datos reales.'),e('a',{class:'console-link',href:'./?area=docente&demo=1'},'Abrir demostración docente')));
  loginPanel(db,root,'teacher',async(f,user,content,current)=>{
   const load=async()=>{const result=await f.getDocsFromServer(f.query(f.collection(db,EVALS),f.where('teacherEmail','==',user.email)));if(!current())return;
    const records=result.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.day+a.start).localeCompare(b.day+b.start));
