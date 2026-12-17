@@ -232,7 +232,7 @@ function publicSchedulesPanel(initial,onSelect){
  const content=el('div',{'aria-live':'polite'},el('p',{class:'muted'},'Consultando cronogramas publicados en Firebase…'));
  const refresh=btn('Actualizar',()=>load(true),true);
  let selection=initial?.id||'',filters=initial?.meta.slice()||Array(5).fill('');
- const result=panel('Cronogramas generales',el('p',{class:'muted'},'Consulta las fechas oficiales del grupo. Selecciona tu carrera, período, modalidad y sede. No se consultan expedientes ni convocatorias individuales.'),actions(refresh),content);
+ const result=panel('Cronogramas generales',el('p',{class:'muted'},'Consulta las fechas oficiales del grupo. Selecciona tu carrera, período, modalidad y sede. No se consultan expedientes ni convocatorias individuales.'),actions(refresh,btn('Probar actividad en 10 minutos',()=>{location.href='./?area=prueba-cronograma'},true)),content);
  async function load(force=false){
   refresh.disabled=true;
   try{
