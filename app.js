@@ -1,3 +1,4 @@
+import {adminActas,teacherActas} from './actas-ui.mjs';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {getFirestore,doc,collection,getDocFromServer,getDocsFromServer,query,where,documentId,limit,setDoc,serverTimestamp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 const db=getFirestore(initializeApp({apiKey:"AIzaSyDxKo3LsyEhaeIjXYlXrFl2xZt_-Nf82cA",authDomain:"japon-49890.firebaseapp.com",projectId:"japon-49890",storageBucket:"japon-49890.firebasestorage.app",messagingSenderId:"236964313579",appId:"1:236964313579:web:d6faa8369a2687915081ae"}));
@@ -244,6 +245,8 @@ const summary=btn('Resumen',()=>tabs.select('inicio'),true);
 summary.classList.add('header-profile');summary.setAttribute('aria-label','Resumen administrativo');
 document.querySelector('.header-inner').append(summary);
 const localNotice=el('p',{class:'notice muted'},'Modo local: usa únicamente datos ficticios. Las cargas no se publican en Firebase y se pierden al recargar. Exporta los resultados antes de salir.');
-const tabs=navigation([['cronogramas','Cronograma'],['requisitos','Requisitos'],['titulacion','Titulación'],['estudiantes','Estudiantes']],'cronogramas',body,(k,b)=>{summary.setAttribute('aria-pressed',String(k==='inicio'));if(k==='inicio')b.replaceChildren(localDashboard(),panel('Administración privada',consoleLink,stats));else if(k==='estudiantes')b.replaceChildren(stu,progressPanel(),studentPreviewPanel());else if(k==='cronogramas')b.replaceChildren(sch);else if(k==='requisitos')b.replaceChildren(requirementsPanel());else b.replaceChildren(titPanel(refresh))});
+let actas;
+const tabs=navigation([['cronogramas','Cronograma'],['requisitos','Requisitos'],['titulacion','Titulación'],['estudiantes','Estudiantes'],['actas','Actas de evaluación']],'cronogramas',body,(k,b)=>{summary.setAttribute('aria-pressed',String(k==='inicio'));localNotice.hidden=k==='actas';if(k==='actas')b.replaceChildren(actas??=adminActas(db,{excel,download}));else if(k==='inicio')b.replaceChildren(localDashboard(),panel('Administración privada',consoleLink,stats));else if(k==='estudiantes')b.replaceChildren(stu,progressPanel(),studentPreviewPanel());else if(k==='cronogramas')b.replaceChildren(sch);else if(k==='requisitos')b.replaceChildren(requirementsPanel());else b.replaceChildren(titPanel(refresh))});
 refresh();view.replaceChildren(tabs.node,localNotice,body);tabs.select('cronogramas')}
-if(new URLSearchParams(location.search).get('area')==='admin')admin();else student();
+const area=new URLSearchParams(location.search).get('area');
+if(area==='admin')admin();else if(area==='docente'){document.title='EstuTit Japón | Docentes';$('subtitle').textContent='Portal docente · Evaluación';teacherActas(db,view)}else student();

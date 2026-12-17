@@ -44,8 +44,71 @@ service cloud.firestore {
         && request.resource.data.estado == 'Pendiente de aprobación' && request.resource.data.fechaRegistro == request.time;
       allow read, update, delete: if false;
     }
-    match /estutit_admins/{uid} { allow read, write: if false; }
+    // Acceso exclusivo al nuevo módulo de actas; la solicitud estudiantil no cambia.
+    function verified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function actasAdmin() {
+      return verified() && exists(/databases/$(database)/documents/estutit_admins/$(request.auth.uid));
+    }
+    match /estutit_admins/{uid} {
+      allow get: if verified() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+    function dayslot(d) {
+      return txt(d.student,180) && txt(d.career,160) && txt(d.topic,200)
+        && d.day is string && d.day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.start is string && d.start.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && d.end is string && d.end.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && d.createdAt == request.time;
+    }
+    function tribunal(t) {
+      return t is map && t.keys().hasOnly(['name','email'])
+        && txt(t.name,120) && email(t.email);
+    }
+    function actaValid(d) {
+      return d.keys().hasOnly(['cedula','student','career','topic','day','start','end','tribunal','createdAt'])
+        && d.cedula is string && d.cedula.matches('^[0-9]{10}$') && dayslot(d)
+        && d.tribunal is list && d.tribunal.size() == 3
+        && tribunal(d.tribunal[0]) && tribunal(d.tribunal[1]) && tribunal(d.tribunal[2])
+        && d.tribunal[0].email != d.tribunal[1].email && d.tribunal[0].email != d.tribunal[2].email
+        && d.tribunal[1].email != d.tribunal[2].email;
+    }
+    match /estutit_actas_complexivo/{id} {
+      allow get, list: if actasAdmin();
+      allow create: if actasAdmin() && id.matches('^[0-9]{10}_[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}$')
+        && actaValid(request.resource.data);
+      allow update, delete: if false;
+    }
+    function validAssignment(d) {
+      return d.keys().hasOnly(['actaId','slot','student','career','topic','day','start','end','teacherName','teacherEmail','createdAt'])
+        && d.actaId is string && d.actaId.matches('^[0-9]{10}_[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}$')
+        && d.slot is int && d.slot >= 0 && d.slot <= 2 && dayslot(d)
+        && txt(d.teacherName,120) && email(d.teacherEmail);
+    }
+    function ownAssignment(d) {
+      return verified() && d.teacherEmail == request.auth.token.email;
+    }
+    function bounded(n,max) {
+      return (n is int || n is float) && n >= 0 && n <= max;
+    }
+    function evaluation(d) {
+      return d.scores is list && d.scores.size() == 5
+        && bounded(d.scores[0],3) && bounded(d.scores[1],2)
+        && bounded(d.scores[2],2) && bounded(d.scores[3],2) && bounded(d.scores[4],1)
+        && d.submittedUid == request.auth.uid && d.submittedAt == request.time;
+    }
+    match /estutit_evaluaciones_complexivo/{id} {
+      allow get, list: if actasAdmin() || ownAssignment(resource.data);
+      allow create: if actasAdmin() && validAssignment(request.resource.data);
+      allow update: if ownAssignment(resource.data)
+        && !('submittedAt' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['scores','submittedAt','submittedUid'])
+        && evaluation(request.resource.data);
+      allow delete: if false;
+    }
     // Conservar reglas específicas seguras de otras apps, nunca un permiso global público.
     match /{document=**} { allow read, write: if false; }
   }
 }
+

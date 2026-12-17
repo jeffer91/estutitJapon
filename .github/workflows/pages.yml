@@ -22,11 +22,15 @@ jobs:
         run: |
           cp app.js /tmp/estutit-app.mjs
           node --check /tmp/estutit-app.mjs
+          node --check actas-ui.mjs
+          node --check actas-model.mjs
+          node --check actas-export.mjs
+          node --test actas-test.mjs
       - uses: actions/configure-pages@v5
       - name: Preparar sitio estático
         run: |
           mkdir _site
-          cp index.html styles.css app.js logo.svg _site/
+          cp index.html styles.css app.js logo.svg actas.css actas-ui.mjs actas-model.mjs actas-export.mjs _site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
