@@ -13,7 +13,7 @@ const db = fs.getFirestore(initializeApp({projectId: PROYECTO, apiKey: 'x'}));
 const [h, p] = HOST.split(':'); fs.connectFirestoreEmulator(db, h, Number(p));
 const base = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
 async function publicar(...huellas) {
-  const content = base.replace(bloqueReglas(HUELLA_PENDIENTE), bloqueReglas(...huellas));
+  const content = base.replace(bloqueReglas(HUELLA_PENDIENTE), () => bloqueReglas(...huellas));
   const r = await fetch(`http://${HOST}/emulator/v1/projects/${PROYECTO}:securityRules`, {method: 'PUT', body: JSON.stringify({rules: {files: [{name: 'firestore.rules', content}]}})});
   assert.ok(r.ok, await r.text());
 }

@@ -2,7 +2,8 @@ import * as K from './catalogo.mjs';
 import {h, selector, campo, tabla, aviso, ocupado, telefonoWhatsApp, enlaceWhatsApp} from './ui.mjs';
 import {unir, filtrar, calcular, fechaLocal} from './indicadores.mjs';
 import * as G from './graficos.mjs';
-import {validarImportacion, CAMPOS} from './validar-importacion.mjs';
+import {PERIODO_ACTUAL} from './config.js';
+import {validarImportacion, filaEncabezado, CAMPOS} from './validar-importacion.mjs';
 import {HOJAS, libro, plantilla} from './exportar.mjs';
 import {generarClave, huellaDeClave, claveConFormato} from './cripto.mjs';
 import {bloqueReglas} from './reglas.mjs';
@@ -206,13 +207,21 @@ export async function leerArchivo(f) {
   const b = await f.arrayBuffer(); let w;
   if (/\.csv$/i.test(f.name)) { let t; try { t = new TextDecoder('utf-8', {fatal: true}).decode(b); } catch { t = new TextDecoder('windows-1252').decode(b); } w = XLSX.read(t, {type: 'string', raw: true}); }
   else w = XLSX.read(b, {type: 'array'});
-  return XLSX.utils.sheet_to_json(w.Sheets[w.SheetNames[0]], {defval: '', raw: false});
+  const hoja = w.Sheets[w.SheetNames[0]], inicio = filaEncabezado(XLSX.utils.sheet_to_json(hoja, {header: 1, defval: '', raw: false, blankrows: true}));
+  return XLSX.utils.sheet_to_json(hoja, {defval: '', raw: false, range: inicio}).map(x => Object.defineProperty(x, '__archivo', {value: f.name}));
 }
 function verImportar() {
-  const msg = aviso0(), res = h('div', {class: 'detalle'}), archivo = h('input', {type: 'file', accept: '.xlsx,.csv'});
-  archivo.onchange = () => archivo.files[0] && ocupado(archivo, msg, async () => {
+  const msg = aviso0(), res = h('div', {class: 'detalle'}), archivo = h('input', {type: 'file', accept: '.xlsx,.csv', multiple: true});
+  const periodo = h('input', {value: PERIODO_ACTUAL, maxlength: 80, onchange: () => archivo.files.length && archivo.onchange()});
+  archivo.onchange = () => archivo.files.length && ocupado(archivo, msg, async () => {
     res.replaceChildren();
-    const v = validarImportacion(await leerArchivo(archivo.files[0]), datos.perfiles);
+    const varios = archivo.files.length > 1, filas = [];
+    for (const f of archivo.files) {
+      const x = await leerArchivo(f), {faltan} = validarImportacion(x);
+      if (faltan.length) throw new Error(`${f.name}: faltan columnas obligatorias: ${faltan.join(', ')}. Descarga la plantilla para ver el formato.`);
+      filas.push(...x);
+    }
+    const v = validarImportacion(filas, datos.perfiles, {periodo: periodo.value});
     if (v.faltan.length) throw new Error('Faltan columnas obligatorias: ' + v.faltan.join(', ') + '. Descarga la plantilla para ver el formato.');
     if (!v.filas.length) throw new Error('El archivo no tiene filas con datos.');
     const n = t => v.filas.filter(x => x.tipo === t).length, T = {nuevo: 'Nuevo', actualiza: 'Actualiza', igual: 'Sin cambios', duplicado: 'Duplicado', error: 'Error'};
@@ -226,12 +235,13 @@ function verImportar() {
       mostrar(); aviso(document.getElementById('general'), `${entero(x.length)} estudiantes guardados en Firebase.`);
     });
     const orden = {error: 0, duplicado: 1, actualiza: 2, nuevo: 3, igual: 4}, muestra = [...v.filas].sort((a, b) => orden[a.tipo] - orden[b.tipo]);
-    res.replaceChildren(h('h3', {}, 'Vista previa'), h('ul', {class: 'resumen'}, Object.entries(T).map(([k, t]) => h('li', {class: k}, h('b', {}, entero(n(k))), t))), elegidos().length > 9000 && h('p', {class: 'aviso'}, 'Firebase gratuito admite 20 000 escrituras diarias y cada estudiante usa unas dos. Si se alcanza el límite, carga el mismo archivo al día siguiente para continuar.'),
+    res.replaceChildren(h('h3', {}, 'Vista previa'), h('ul', {class: 'resumen'}, Object.entries(T).map(([k, t]) => h('li', {class: k}, h('b', {}, entero(n(k))), t))),
+      h('p', {}, 'Por carrera: ' + [...v.filas.filter(x => x.registro.carrera).reduce((m, x) => m.set(x.registro.carrera, (m.get(x.registro.carrera) || 0) + 1), new Map())].map(([c, k]) => `${c} (${entero(k)})`).join(', ')), elegidos().length > 9000 && h('p', {class: 'aviso'}, 'Firebase gratuito admite 20 000 escrituras diarias y cada estudiante usa unas dos. Si se alcanza el límite, carga el mismo archivo al día siguiente para continuar.'),
       n('actualiza') > 0 && h('label', {class: 'marca'}, act, h('span', {}, 'Actualizar los estudiantes que ya existen')), h('div', {class: 'acciones'}, boton, prog),
-      tabla(['Fila', 'Resultado', 'Cédula', 'Nombres', 'Apellidos', 'Carrera', 'Observación'], muestra.slice(0, 100).map(x => [x.fila, h('span', {class: 'etiqueta ' + x.tipo}, T[x.tipo]), x.registro.cedula, x.registro.nombres, x.registro.apellidos, x.registro.carrera, [...x.errores, ...x.avisos].join('. ')])), muestra.length > 100 && h('p', {class: 'nota'}, `Se muestran 100 de ${entero(muestra.length)} filas, primero las que tienen problemas.`));
+      tabla(['Fila', 'Resultado', 'Cédula', 'Nombres', 'Apellidos', 'Carrera', 'Período', 'Observación'], muestra.slice(0, 100).map(x => [varios ? `${x.archivo} · ${x.fila}` : x.fila, h('span', {class: 'etiqueta ' + x.tipo}, T[x.tipo]), x.registro.cedula, x.registro.nombres, x.registro.apellidos, x.registro.carrera, x.registro.periodo, [...x.errores, ...x.avisos].join('. ')])), muestra.length > 100 && h('p', {class: 'nota'}, `Se muestran 100 de ${entero(muestra.length)} filas, primero las que tienen problemas.`));
   }, e => error(e));
-  return h('section', {class: 'panel'}, h('h2', {}, 'Importar estudiantes'), h('p', {}, 'Obligatorios: ' + CAMPOS.filter(c => c.obligatorio).map(c => c.nombre).join(', ') + '. Nada se guarda hasta que confirmes.'),
-    h('div', {class: 'acciones'}, h('button', {class: 'secundario', onclick: () => XLSX.writeFile(plantilla(XLSX), 'plantilla-estudiantes.xlsx')}, 'Descargar plantilla Excel'), h('a', {class: 'boton secundario', href: 'plantilla-estudiantes.csv', download: true}, 'Plantilla CSV')), campo('Archivo Excel (.xlsx) o CSV', archivo), msg, res);
+  return h('section', {class: 'panel'}, h('h2', {}, 'Importar estudiantes'), h('p', {}, 'Obligatorios: ' + CAMPOS.filter(c => c.obligatorio).map(c => c.nombre).join(', ') + '. También se acepta el reporte «Alumnos que culminaron malla» sin modificarlo. Puedes elegir varios archivos, por ejemplo uno por carrera. Nada se guarda hasta que confirmes.'),
+    h('div', {class: 'acciones'}, h('button', {class: 'secundario', onclick: () => XLSX.writeFile(plantilla(XLSX), 'plantilla-estudiantes.xlsx')}, 'Descargar plantilla Excel'), h('a', {class: 'boton secundario', href: 'plantilla-estudiantes.csv', download: true}, 'Plantilla CSV')), campo('Período académico', periodo, 'Se aplica a los estudiantes cuyo archivo no trae período.'), campo('Archivos Excel (.xlsx) o CSV', archivo), msg, res);
 }
 
 // ---------- Exportar ----------

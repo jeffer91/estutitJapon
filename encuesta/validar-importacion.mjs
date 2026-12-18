@@ -8,10 +8,41 @@ const LARGO = {nombres: 120, apellidos: 120, carrera: 160, periodo: 80, sede: 80
 const norma = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const limpio = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 
+// «DE LA CRUZ» o «DEL PILAR» cuentan como una sola palabra; los dos primeros grupos son los apellidos.
+export function separarNombre(t) {
+  const grupos = []; let previo = '';
+  for (const x of limpio(t).split(' ')) {
+    previo += (previo && ' ') + x;
+    if (!/^(de|del|la|las|los|san|santa|van|von|da|di|y)$/i.test(x)) { grupos.push(previo); previo = ''; }
+  }
+  if (previo) grupos.push(previo);
+  const n = grupos.length > 2 ? 2 : 1;
+  return {apellidos: grupos.slice(0, n).join(' '), nombres: grupos.slice(n).join(' ')};
+}
+export function separarCorreos(t) {
+  const c = String(t ?? '').split(/[\s/,;]+/).filter(x => x.includes('@')), propio = x => /@([a-z0-9-]+\.)*itsjapon\.edu\.ec$/i.test(x);
+  return {correoInstitucional: c.find(propio) || '', correoPersonal: c.find(x => !propio(x)) || ''};
+}
+// Prefiere el primer celular; si no hay, el primer número utilizable.
+export function elegirTelefono(t) {
+  const n = String(t ?? '').split(/[/,;]+/).map(x => x.replace(/[^\d]/g, '')).map(x => /^5939\d{8}$/.test(x) ? '0' + x.slice(3) : /^9\d{8}$/.test(x) ? '0' + x : x).filter(x => x.length >= 7 && x.length <= 15);
+  return n.find(x => /^09\d{8}$/.test(x)) || n[0] || '';
+}
+// Ubica la fila de encabezados aunque haya títulos encima.
+export function filaEncabezado(matriz) {
+  const i = matriz.slice(0, 20).findIndex(f => f.some(c => ['cedula', 'ci', 'identificacion', 'numero de cedula'].includes(norma(c))));
+  return Math.max(0, i);
+}
+
 // filas: objetos por encabezado. existentes: {cedula: ficha}. Clasifica cada fila sin escribir nada.
-export function validarImportacion(filas, existentes = {}) {
+// opciones.periodo se aplica a las filas que no traen período.
+export function validarImportacion(filas, existentes = {}, {periodo = ''} = {}) {
   const encabezados = [...new Set(filas.flatMap(f => Object.keys(f)))], columna = {};
   for (const c of CAMPOS) columna[c.id] = encabezados.find(h => [norma(c.nombre), ...c.alias].includes(norma(h)));
+  const busca = (...n) => encabezados.find(h => n.includes(norma(h)));
+  const completo = busca('apellidos y nombres', 'apellidos nombres'), correos = busca('emails', 'correos'), telefonos = busca('telefonos');
+  const juntos = completo && !(columna.nombres && columna.apellidos);
+  if (juntos) columna.nombres = columna.apellidos = completo;
   const faltan = CAMPOS.filter(c => c.obligatorio && !columna[c.id]).map(c => c.nombre);
   if (faltan.length) return {faltan, filas: []};
   const vistos = new Map(), salida = [];
@@ -19,6 +50,10 @@ export function validarImportacion(filas, existentes = {}) {
     const fila = (f.__rowNum__ ?? i + 1) + 1, errores = [], avisos = [];
     const r = Object.fromEntries(CAMPOS.map(c => [c.id, columna[c.id] ? limpio(f[columna[c.id]]) : '']));
     if (Object.values(r).every(v => !v)) continue;
+    if (juntos) Object.assign(r, separarNombre(limpio(f[completo])));
+    if (correos) { const c = separarCorreos(f[correos]); r.correoInstitucional ||= c.correoInstitucional; r.correoPersonal ||= c.correoPersonal; }
+    r.telefono = elegirTelefono(r.telefono || (telefonos ? f[telefonos] : ''));
+    r.periodo ||= limpio(periodo);
     r.cedula = r.cedula.replace(/[\s.'-]/g, '');
     if (/^\d{9}$/.test(r.cedula)) { r.cedula = '0' + r.cedula; avisos.push('Se restituyó el cero inicial de la cédula'); }
     if (!/^\d{10}$/.test(r.cedula)) errores.push('La cédula debe tener 10 dígitos');
@@ -26,7 +61,6 @@ export function validarImportacion(filas, existentes = {}) {
     for (const c of CAMPOS) if (c.obligatorio && c.id !== 'cedula' && !r[c.id]) errores.push('Falta ' + c.nombre);
     for (const [k, n] of Object.entries(LARGO)) if (r[k].length > n) errores.push(CAMPOS.find(c => c.id === k).nombre + ' demasiado largo');
     for (const k of ['correoInstitucional', 'correoPersonal']) if (r[k] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r[k])) { avisos.push('Correo no válido, se omite: ' + r[k]); r[k] = ''; }
-    if (/^9\d{8}$/.test(r.telefono)) r.telefono = '0' + r.telefono;
     let tipo = 'nuevo';
     if (errores.length) tipo = 'error';
     else if (vistos.has(r.cedula)) { tipo = 'duplicado'; errores.push('Cédula repetida; se usa la fila ' + vistos.get(r.cedula)); }
@@ -40,7 +74,7 @@ export function validarImportacion(filas, existentes = {}) {
         if (cambian.length) avisos.push('Cambia: ' + cambian.map(c => c.nombre).join(', '));
       }
     }
-    salida.push({fila, tipo, registro: r, errores, avisos});
+    salida.push({fila, archivo: f.__archivo || '', tipo, registro: r, errores, avisos});
   }
   return {faltan: [], filas: salida};
 }

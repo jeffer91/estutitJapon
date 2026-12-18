@@ -9,3 +9,5 @@ export const firebaseConfig = {
 };
 export const WHATSAPP_TITULACION = '593984082332';
 export const VERSION_CONSENTIMIENTO = '2026-12';
+// Período que se propone al importar archivos que no lo traen.
+export const PERIODO_ACTUAL = '2026-2';

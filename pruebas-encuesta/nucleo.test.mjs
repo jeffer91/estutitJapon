@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {validarRespuesta, cedulaValida, espera, VACIO} from './ayudas.mjs';
-import {validarImportacion} from '../encuesta/validar-importacion.mjs';
+import {validarImportacion, separarNombre, filaEncabezado} from '../encuesta/validar-importacion.mjs';
 import * as c from '../encuesta/cripto.mjs';
 import {bloqueReglas, HUELLA_PENDIENTE} from '../encuesta/reglas.mjs';
 import {unir, calcular, filtrar, evolucion} from '../encuesta/indicadores.mjs';
@@ -63,4 +63,14 @@ test('exportación: todas las hojas y ceros iniciales', () => {
   const l = libro(XLSX, ['base'], {lista: unir({perfiles: {z: P('0102030405', 'X')}, respuestas: {}, seguimiento: {}})});
   assert.equal(l.Sheets['Base de estudiantes'].A2.v, '0102030405'); assert.equal(l.Sheets['Base de estudiantes'].A2.t, 's');
   assert.ok(plantilla(XLSX).Sheets.Estudiantes.A2.z === '@');
+});
+test('importación del reporte «Alumnos que culminaron malla»', () => {
+  assert.deepEqual(separarNombre('CABASCANDO DE LA CRUZ BRYAN ALEXANDER'), {apellidos: 'CABASCANDO DE LA CRUZ', nombres: 'BRYAN ALEXANDER'});
+  assert.deepEqual(separarNombre('CARGUA SANTO IBETH DE LOS ANGELES'), {apellidos: 'CARGUA SANTO', nombres: 'IBETH DE LOS ANGELES'});
+  assert.deepEqual(separarNombre('DUQUE ALDANA KIRA'), {apellidos: 'DUQUE ALDANA', nombres: 'KIRA'});
+  assert.equal(filaEncabezado([['REPORTE'], [], ['N°', 'IDENTIFICACION']]), 2);
+  const r = validarImportacion([{'APELLIDOS Y NOMBRES': '', IDENTIFICACION: '', CARRERA: '', SEDE: '', EMAILS: '', TELEFONOS: ''},
+    {'APELLIDOS Y NOMBRES': 'PAZ RUIZ ANA EVA', IDENTIFICACION: '0102030400', CARRERA: 'ADMINISTRACION', SEDE: 'QUITO', EMAILS: 'a@gmail.com  /  ap@itsjapon.edu.ec', TELEFONOS: '022032984  /  +593991234567'}], {}, {periodo: '2026-2'}).filas;
+  assert.equal(r.length, 1);
+  assert.deepEqual(r[0].registro, {cedula: '0102030400', nombres: 'ANA EVA', apellidos: 'PAZ RUIZ', carrera: 'ADMINISTRACION', periodo: '2026-2', sede: 'QUITO', correoInstitucional: 'ap@itsjapon.edu.ec', correoPersonal: 'a@gmail.com', telefono: '0991234567'});
 });
