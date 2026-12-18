@@ -22,6 +22,23 @@ app.get('/admin/conexion',admin,async(_req,res)=>{
  try{await db.collection('estutit_encuesta_perfiles').limit(1).get();res.json({firebase:'conectado'});}
  catch{res.status(503).json({error:'Firestore no disponible'});}
 });
+app.post('/admin/importar',admin,async(req,res)=>{
+ const filas=req.body?.registros;
+ if(!Array.isArray(filas)||!filas.length||filas.length>200)return res.status(400).json({error:'Enviar entre 1 y 200 registros'});
+ const vistos=new Set(), registros=[];
+ for(const [i,f] of filas.entries()){
+  if(!f||typeof f!=='object')return res.status(400).json({error:'Registro inválido',fila:i+1});
+  const campos=['cedula','nombres','apellidos','carrera','periodo','sede'];
+  const x=Object.fromEntries(campos.map(k=>[k,typeof f[k]==='string'?f[k].trim():'']));
+  if(!/^\d{10}$/.test(x.cedula)||vistos.has(x.cedula)||!x.nombres||!x.apellidos||!x.carrera||Object.values(x).some(v=>v.length>250))return res.status(400).json({error:'Registro inválido o duplicado',fila:i+1});
+  vistos.add(x.cedula);registros.push(x);
+ }
+ try{
+  const batch=db.batch();
+  for(const x of registros)batch.set(db.collection('estutit_encuesta_perfiles').doc(x.cedula),x,{merge:true});
+  await batch.commit();res.json({guardados:registros.length});
+ }catch{res.status(503).json({error:'No se pudo guardar el lote'});}
+});
 app.use((_req,res)=>res.status(404).json({error:'Ruta no disponible'}));
 app.use((err,req,res,next)=>res.status(400).json({error:'Solicitud inválida'}));
 app.listen(Number(process.env.PORT||8080),'0.0.0.0');
