@@ -9,6 +9,17 @@ initializeApp({credential:applicationDefault(),projectId});
 const db=getFirestore();
 const app=express();
 app.disable('x-powered-by');
+app.use((req,res,next)=>{
+ const origin=req.get('origin');
+ if(origin==='https://jeffer91.github.io'){
+ res.set('Access-Control-Allow-Origin',origin);
+ res.set('Vary','Origin');
+ res.set('Access-Control-Allow-Headers','Content-Type, Authorization');
+ res.set('Access-Control-Allow-Methods','GET, POST, OPTIONS');
+ if(req.method==='OPTIONS')return res.sendStatus(204);
+ }
+ next();
+});
 app.use(express.json({limit:'1mb'}));
 app.use((req,res,next)=>{res.set('Cache-Control','no-store');next()});
 function admin(req,res,next){
@@ -64,7 +75,7 @@ app.post('/admin/codigo',admin,async(req,res)=>{
  }catch{res.status(503).json({error:'No se pudo emitir el código'});}
 });
 app.post('/respuestas',async(req,res)=>{
- const {token,consentimiento,graduado,satisfaccion,recomendacion,modalidad,motivos,mejoras,intencion}=req.body||{};
+ const {token,consentimiento,graduado,satisfaccion,recomendacion,modalidad,motivos,mejoras,intencion,estado,fechaEspera}=req.body||{};
  const modalidades=['Examen complexivo','Proyecto experimental','Artículo académico','Ensayo académico','Trabajo de Integración Curricular','Sin seleccionar'];
  if(typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))return res.status(401).json({error:'Sesión inválida'});
  if(consentimiento!==true||typeof graduado!=='boolean'||!Number.isInteger(satisfaccion)||satisfaccion<1||satisfaccion>5||!Number.isInteger(recomendacion)||recomendacion<0||recomendacion>10||(!graduado&&!modalidades.includes(modalidad))||typeof mejoras!=='string'||mejoras.length>2000||(!graduado&&(!Array.isArray(motivos)||motivos.length>20||motivos.some(x=>typeof x!=='string'||x.length>200)||typeof intencion!=='boolean')))return res.status(400).json({error:'Respuestas inválidas'});
@@ -74,13 +85,19 @@ app.post('/respuestas',async(req,res)=>{
  const snap=await tx.get(sesion),s=snap.data();
  if(!s||s.expira<=Date.now())return false;
  const ref=db.collection('estutit_encuestas').doc(s.cedula);
- tx.set(ref,{cedula:s.cedula,consentimiento:true,graduado,satisfaccion,recomendacion,modalidad:graduado?null:modalidad,motivos:graduado?[]:motivos,mejoras,intencion:graduado?null:intencion,fecha:new Date().toISOString()});
+ tx.set(ref,{cedula:s.cedula,consentimiento:true,graduado,satisfaccion,recomendacion,modalidad:graduado?null:modalidad,motivos:graduado?[]:motivos,mejoras,estado:typeof estado==='string'?estado.slice(0,150):null,fechaEspera:typeof fechaEspera==='string'&&/^\\d{4}-\\d{2}-\\d{2}$/.test(fechaEspera)?fechaEspera:null,intencion:graduado?null:intencion,fecha:new Date().toISOString()});
  tx.delete(sesion);
  return true;
  });
  if(!resultado)return res.status(401).json({error:'Sesión inválida o vencida'});
  res.json({guardado:true});
  }catch{res.status(503).json({error:'No se pudo guardar la encuesta'});}
+});
+app.get('/admin/resultados',admin,async(req,res)=>{
+ try{
+ const snap=await db.collection('estutit_encuestas').orderBy('fecha','desc').limit(200).get();
+ res.json({resultados:snap.docs.map(d=>d.data())});
+ }catch{res.status(503).json({error:'No se pudieron consultar resultados'});}
 });
 app.use((_req,res)=>res.status(404).json({error:'Ruta no disponible'}));
 app.use((err,req,res,next)=>res.status(400).json({error:'Solicitud inválida'}));
