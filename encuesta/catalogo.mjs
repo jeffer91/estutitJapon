@@ -1,0 +1,142 @@
+// Catálogos y validación compartidos por el estudiante y la administración.
+export const ESTADOS = {
+  1: 'Tengo requisitos pendientes',
+  2: 'No he iniciado mi modalidad de titulación',
+  3: 'Estoy desarrollando mi modalidad',
+  4: 'Cumplí todos los requisitos y espero fecha de examen o defensa',
+  5: 'Ya recibí la fecha de examen o defensa por correo',
+  6: 'Aprobé mi modalidad y espero fecha de incorporación',
+  7: 'Ya recibí la fecha de incorporación por correo',
+  8: 'Me incorporé, pero espero mi título',
+  9: 'Ya me gradué y recibí mi título',
+  10: 'Desconozco mi estado actual'
+};
+export const GRADUADO = 9;
+export const SIN_MODALIDAD = 'Todavía no he seleccionado una modalidad';
+export const MODALIDADES = ['Examen complexivo', 'Proyecto experimental', 'Artículo académico', 'Ensayo académico', 'Trabajo de Integración Curricular', SIN_MODALIDAD];
+// "requisito" distingue los requisitos académicos o administrativos de las circunstancias personales.
+export const MOTIVOS = [
+  ['No completé mi carpeta de graduación', true], ['Malla curricular pendiente', true],
+  ['Prácticas preprofesionales', true], ['Vinculación con la sociedad', true],
+  ['Inglés o segunda lengua', true], ['Ejes transversales', true],
+  ['Obligaciones financieras', true], ['Biblioteca', true], ['Certificado médico', true],
+  ['Requisito de titulación pendiente', true], ['Dificultades económicas', false],
+  ['Falta de tiempo', false], ['No aprobé mi modalidad de titulación', false],
+  ['Falta de información', false], ['Problemas personales o familiares', false],
+  ['No he recibido fecha de defensa', false], ['No he recibido fecha de incorporación', false],
+  ['Ningún requisito pendiente', false], ['Otro motivo', false]
+].map(([nombre, requisito]) => ({nombre, requisito}));
+export const NINGUNO = 'Ningún requisito pendiente';
+export const OTRO = 'Otro motivo';
+export const REQUISITOS = MOTIVOS.filter(m => m.requisito).map(m => m.nombre);
+export const INTENCIONES = ['Inmediatamente', 'En 30 días', 'En tres meses', 'En seis meses', 'Necesito asesoramiento', 'Actualmente no puedo continuar'];
+export const SIN_INTERES = INTENCIONES[5];
+export const ASPECTOS = {
+  informacion: 'Información recibida', titulacion: 'Atención de Titulación', secretaria: 'Atención de Secretaría',
+  docentes: 'Acompañamiento docente', cronograma: 'Cumplimiento del cronograma', general: 'Satisfacción general'
+};
+export const RECUPERACION = {
+  1: 'Estudiante identificado', 2: 'Contacto pendiente', 3: 'Estudiante contactado', 4: 'Requisitos en regularización',
+  5: 'Modalidad de titulación en desarrollo', 6: 'Examen o defensa programada', 7: 'Modalidad aprobada',
+  8: 'Incorporación programada', 9: 'Estudiante graduado'
+};
+// Etapa de recuperación mínima que implica lo que declara el estudiante.
+export const ETAPA_POR_ESTADO = {1: 4, 2: 2, 3: 5, 4: 5, 5: 6, 6: 7, 7: 8, 8: 8, 9: 9, 10: 2};
+
+// Preguntas que corresponden a cada estado. Una fecha con * es obligatoria.
+export const FECHAS = {
+  fechaRequisitos: 'Fecha de cumplimiento de requisitos', fechaNotificacion: 'Fecha de notificación por correo',
+  fechaDefensa: 'Fecha asignada de examen o defensa', fechaIncorporacion: 'Fecha asignada de incorporación'
+};
+const P = (modalidad, motivos, intencion, fechas, satisfaccion, notificado = false) => ({modalidad, motivos, intencion, fechas, satisfaccion, notificado});
+export const PREGUNTAS = {
+  1: P(true, true, true, [], false), 2: P(true, true, true, [], false), 3: P(true, true, true, [], false),
+  4: P(true, true, true, ['fechaRequisitos*'], false, true),
+  5: P(true, false, true, ['fechaRequisitos*', 'fechaNotificacion*', 'fechaDefensa*'], false),
+  6: P(true, false, true, ['fechaRequisitos*'], false, true),
+  7: P(true, false, true, ['fechaRequisitos*', 'fechaNotificacion*', 'fechaIncorporacion*'], false),
+  8: P(true, false, false, ['fechaIncorporacion*'], true),
+  9: P(true, false, false, ['fechaIncorporacion'], true),
+  10: P(true, true, true, [], false)
+};
+// En los estados posteriores a la aprobación la espera se cuenta desde la aprobación.
+export const etiquetaFecha = (campo, estado) =>
+  campo === 'fechaRequisitos' && (estado === 6 || estado === 7) ? 'Fecha en que aprobaste tu modalidad'
+  : campo === 'fechaIncorporacion' && estado >= 8 ? 'Fecha de tu incorporación' : FECHAS[campo];
+
+export const hoy = () => new Date().toLocaleDateString('en-CA', {timeZone: 'America/Guayaquil'});
+export function esFecha(v) {
+  return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v + 'T00:00:00Z'))
+    && new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) === v;
+}
+export const diasEntre = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5);
+
+// Días de espera del trámite en curso; null cuando el estado no implica espera.
+export function espera(r, dia = hoy()) {
+  if (!r) return null;
+  const cuenta = (proceso, desde, hasta) => esFecha(desde) && esFecha(hasta) ? {proceso, dias: Math.max(0, diasEntre(desde, hasta))} : null;
+  switch (r.estado) {
+    case 4: return cuenta('Espera de fecha de defensa', r.fechaRequisitos, r.fechaNotificacion || dia);
+    case 5: return cuenta('Defensa ya notificada', r.fechaRequisitos, r.fechaNotificacion);
+    case 6: return cuenta('Espera de fecha de incorporación', r.fechaRequisitos, r.fechaNotificacion || dia);
+    case 7: return cuenta('Incorporación ya notificada', r.fechaRequisitos, r.fechaNotificacion);
+    case 8: return cuenta('Espera del título', r.fechaIncorporacion, dia);
+    default: return null;
+  }
+}
+
+export const cedulaConFormato = c => typeof c === 'string' && /^\d{10}$/.test(c);
+export function cedulaValida(c) { // Dígito verificador ecuatoriano
+  if (!cedulaConFormato(c)) return false;
+  const provincia = Number(c.slice(0, 2));
+  if (!((provincia >= 1 && provincia <= 24) || provincia === 30) || Number(c[2]) > 5) return false;
+  const suma = [...c.slice(0, 9)].reduce((s, d, i) => { let n = Number(d) * (i % 2 ? 1 : 2); if (n > 9) n -= 9; return s + n; }, 0);
+  return (10 - suma % 10) % 10 === Number(c[9]);
+}
+
+const texto = (v, max) => typeof v === 'string' ? v.trim().slice(0, max) : '';
+const entero = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
+// Devuelve {respuesta, errores}. Se ejecuta al enviar y otra vez al recibir: nunca se confía en el navegador del estudiante.
+export function validarRespuesta(x, dia = hoy()) {
+  const errores = [], r = {};
+  if (!x || typeof x !== 'object') return {respuesta: null, errores: ['Respuesta vacía']};
+  if (!cedulaConFormato(x.cedula)) errores.push('Cédula no válida');
+  if (!Object.hasOwn(ESTADOS, x.estado) || !Number.isInteger(x.estado)) return {respuesta: null, errores: [...errores, 'Selecciona tu estado de titulación']};
+  const p = PREGUNTAS[x.estado];
+  Object.assign(r, {cedula: x.cedula, estado: x.estado, consentimiento: texto(x.consentimiento, 20)});
+  if (!r.consentimiento) errores.push('Falta aceptar el tratamiento de datos');
+  if (!MODALIDADES.includes(x.modalidad)) errores.push('Selecciona la modalidad de titulación'); else r.modalidad = x.modalidad;
+  if (p.motivos) {
+    const m = Array.isArray(x.motivos) ? MOTIVOS.map(o => o.nombre).filter(n => x.motivos.includes(n)) : [];
+    if (!m.length) errores.push('Marca al menos un motivo, o «Ningún requisito pendiente»');
+    if (m.includes(NINGUNO) && m.some(n => REQUISITOS.includes(n))) errores.push('«Ningún requisito pendiente» no puede combinarse con requisitos pendientes');
+    r.motivos = m;
+    r.otroMotivo = m.includes(OTRO) ? texto(x.otroMotivo, 300) : '';
+    if (m.includes(OTRO) && !r.otroMotivo) errores.push('Describe el otro motivo');
+  }
+  const pedidas = [...p.fechas];
+  if (p.notificado) {
+    if (typeof x.notificado !== 'boolean') errores.push('Indica si recibiste la notificación por correo');
+    else { r.notificado = x.notificado; if (x.notificado) pedidas.push('fechaNotificacion*', x.estado === 4 ? 'fechaDefensa' : 'fechaIncorporacion'); }
+  } else if (x.estado === 5 || x.estado === 7) r.notificado = true;
+  for (const f of pedidas) {
+    const campo = f.replace('*', ''), v = x[campo];
+    if (!v) { if (f.endsWith('*')) errores.push('Completa: ' + etiquetaFecha(campo, x.estado)); continue; }
+    const pasada = campo === 'fechaRequisitos' || campo === 'fechaNotificacion' || x.estado >= 8;
+    if (!esFecha(v) || v < '1990-01-01' || v > '2100-01-01') errores.push('Fecha no válida: ' + etiquetaFecha(campo, x.estado));
+    else if (pasada && v > dia) errores.push(etiquetaFecha(campo, x.estado) + ': no puede ser una fecha futura');
+    else r[campo] = v;
+  }
+  if (r.fechaRequisitos && r.fechaNotificacion && r.fechaNotificacion < r.fechaRequisitos) errores.push('La notificación no puede ser anterior a: ' + etiquetaFecha('fechaRequisitos', x.estado));
+  if (p.intencion) { if (INTENCIONES.includes(x.intencion)) r.intencion = x.intencion; else errores.push('Indica cuándo deseas culminar'); }
+  if (p.satisfaccion) {
+    r.satisfaccion = {};
+    for (const [k, nombre] of Object.entries(ASPECTOS)) {
+      if (entero(x.satisfaccion?.[k], 1, 5)) r.satisfaccion[k] = x.satisfaccion[k]; else errores.push('Califica: ' + nombre);
+    }
+    if (entero(x.nps, 0, 10)) r.nps = x.nps; else errores.push('Indica si recomendarías el instituto');
+    r.mejora = texto(x.mejora, 1500);
+  }
+  r.observaciones = texto(x.observaciones, 1500);
+  return {respuesta: errores.length ? null : r, errores};
+}

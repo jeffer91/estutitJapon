@@ -26,6 +26,8 @@ jobs:
           node --check actas-model.mjs
           node --check actas-export.mjs
           node --test actas-test.mjs public-schedules.test.mjs
+          for f in encuesta/*.mjs; do node --check "$f"; done
+          node --test pruebas-encuesta/nucleo.test.mjs
       - uses: actions/configure-pages@v5
       - name: Preparar sitio estático
         run: |

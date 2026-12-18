@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {validarRespuesta, cedulaValida, espera, VACIO} from './ayudas.mjs';
+import {validarImportacion} from '../encuesta/validar-importacion.mjs';
+import * as c from '../encuesta/cripto.mjs';
+import {bloqueReglas, HUELLA_PENDIENTE} from '../encuesta/reglas.mjs';
+import {unir, calcular, filtrar, evolucion} from '../encuesta/indicadores.mjs';
+import {HOJAS, libro, plantilla} from '../encuesta/exportar.mjs';
+import {createRequire} from 'node:module';
+const XLSX = createRequire(import.meta.url)('../encuesta/vendor/xlsx.full.min.js');
+
+test('firestore.rules contiene el bloque del módulo, cerrado hasta configurarlo', () => {
+  assert.ok(readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8').includes(bloqueReglas(HUELLA_PENDIENTE)));
+});
+test('cédula: dígito verificador', () => { assert.ok(cedulaValida('1710034065')); assert.ok(!cedulaValida('1710034066')); assert.ok(!cedulaValida('171003406')); });
+test('cada estado exige solo sus preguntas', () => {
+  assert.ok(validarRespuesta({...VACIO, estado: 1, motivos: ['Biblioteca'], intencion: 'En 30 días'}).respuesta);
+  assert.ok(validarRespuesta({...VACIO, estado: 4, motivos: ['Ningún requisito pendiente'], intencion: 'Inmediatamente'}).errores.length >= 2);
+  const sat = {informacion: 5, titulacion: 4, secretaria: 3, docentes: 5, cronograma: 4, general: 5};
+  assert.ok(validarRespuesta({...VACIO, estado: 9, satisfaccion: sat, nps: 0}).respuesta);
+  assert.ok(!validarRespuesta({...VACIO, estado: 9, satisfaccion: {...sat, general: 6}, nps: 10}).respuesta);
+  assert.ok(!validarRespuesta({...VACIO, estado: 1, motivos: ['Ningún requisito pendiente', 'Biblioteca'], intencion: 'En 30 días'}).respuesta);
+  assert.equal(validarRespuesta({...VACIO, estado: 1, motivos: ['Biblioteca'], intencion: 'En 30 días', nps: 9, extra: 'x'}).respuesta.nps, undefined);
+});
+test('días de espera', () => {
+  assert.equal(espera({estado: 4, fechaRequisitos: '2026-12-01'}, '2026-12-18').dias, 17);
+  assert.equal(espera({estado: 5, fechaRequisitos: '2026-02-27', fechaNotificacion: '2026-03-02'}, '2026-12-18').dias, 3);
+  assert.equal(espera({estado: 1}), null);
+});
+test('importación: ceros, duplicados, errores y actualización sin borrar', () => {
+  const f = (a, b = 'Ana', d = 'Paz', e = 'Software', t = '') => ({'CEDULA ': a, Nombres: b, Apellidos: d, Carrera: e, 'Teléfono': t});
+  const previo = {'1710034065': {cedula: '1710034065', nombres: 'Ana', apellidos: 'Paz', carrera: 'Redes', telefono: '0991234567'}};
+  const r = validarImportacion([f('102030405'), f('1710034065'), f('1710034065'), f('12'), f('0102030406', ''), f('', '', '', '')], previo).filas;
+  assert.deepEqual(r.map(x => x.tipo), ['nuevo', 'actualiza', 'duplicado', 'error', 'error']);
+  assert.equal(r[0].registro.cedula, '0102030405'); assert.equal(r[1].registro.telefono, '0991234567');
+  assert.deepEqual(validarImportacion([{Nombre: 'a'}]).faltan, ['Cédula', 'Apellidos', 'Carrera']);
+});
+test('criptografía: solo la clave correcta abre los sobres', async () => {
+  const k = c.generarClave(); assert.ok(c.claveConFormato(k)); assert.ok(c.claveConFormato(k.toLowerCase().replaceAll('-', ' ')));
+  const par = await c.crearPar(), otro = await c.crearPar(), s = await c.cifrarSobre(par.publica, {a: 'ñ'});
+  assert.ok(!JSON.stringify(s).includes('ñ')); assert.deepEqual(await c.abrirSobre(par.privada, s), {a: 'ñ'});
+  await assert.rejects(c.abrirSobre(otro.privada, s));
+  await assert.rejects(c.abrirConClave(c.generarClave(), await c.cifrarConClave(k, 1)));
+});
+const P = (cedula, carrera) => ({cedula, nombres: 'N' + cedula, apellidos: 'A', carrera, periodo: '', sede: 'Quito'});
+const D = {perfiles: {a: P('a', 'X'), b: P('b', 'X'), c: P('c', 'Y'), d: P('d', 'Y')},
+  respuestas: {1: {cedula: 'a', estado: 1, fecha: 1, motivos: ['Biblioteca'], modalidad: 'Ensayo académico', intencion: 'Inmediatamente'}, 2: {cedula: 'a', estado: 9, fecha: 2, modalidad: 'Ensayo académico', satisfaccion: {general: 5}, nps: 10},
+    3: {cedula: 'b', estado: 4, fecha: 2, fechaRequisitos: '2026-12-01', motivos: ['Biblioteca', 'Falta de tiempo'], modalidad: 'Examen complexivo', intencion: 'Actualmente no puedo continuar'}, 4: {cedula: 'c', estado: 8, fecha: 2, fechaIncorporacion: '2026-12-08', satisfaccion: {general: 2}, nps: 3, modalidad: 'Examen complexivo'}},
+  seguimiento: {a: {recuperacion: 9, hitos: {5: Date.UTC(2026, 9, 5), 9: Date.UTC(2026, 10, 5)}}, c: {recuperacion: 9, estadoTitulacion: 9, estadoFecha: 3, hitos: {9: Date.UTC(2026, 11, 5)}}}};
+test('indicadores con valores calculados a mano', () => {
+  const l = unir(D, '2026-12-18'), k = calcular(l);
+  assert.deepEqual([k.total, k.respondidas, k.graduados, k.noGraduados, k.sinInformacion, k.requisitos, k.esperaDefensa, k.interesados, k.satisfaccion, k.nps], [4, 3, 2, 1, 1, 1, 1, 0, 3.5, 0]);
+  assert.deepEqual(k.esperas, [['Espera de fecha de defensa', 17, 1]]);
+  assert.equal(filtrar(l, {requisito: 'Biblioteca'}).length, 1); assert.equal(filtrar(l, {dias: '18'}).length, 0); assert.equal(filtrar(l, {estado: 'sin'}).length, 1); assert.equal(filtrar(l, {texto: 'nC'}).length, 1);
+  assert.deepEqual(evolucion(l, '2026-12-18').slice(-3).map(x => [x.contactados, x.graduados]), [[1, 0], [1, 1], [2, 2]]);
+});
+test('exportación: todas las hojas y ceros iniciales', () => {
+  const d = D;
+  const wb = XLSX.read(XLSX.write(libro(XLSX, Object.keys(HOJAS), {lista: unir(d), respuestas: d.respuestas, historial: []}), {type: 'buffer', bookType: 'xlsx'}));
+  assert.equal(wb.SheetNames.length, Object.keys(HOJAS).length);
+  assert.equal(XLSX.utils.sheet_to_json(wb.Sheets['Respuestas completas']).length, 4);
+  const l = libro(XLSX, ['base'], {lista: unir({perfiles: {z: P('0102030405', 'X')}, respuestas: {}, seguimiento: {}})});
+  assert.equal(l.Sheets['Base de estudiantes'].A2.v, '0102030405'); assert.equal(l.Sheets['Base de estudiantes'].A2.t, 's');
+  assert.ok(plantilla(XLSX).Sheets.Estudiantes.A2.z === '@');
+});

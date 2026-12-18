@@ -1,0 +1,81 @@
+// Cálculos puros sobre los datos del expediente.
+import {ESTADOS, GRADUADO, REQUISITOS, MOTIVOS, MODALIDADES, SIN_INTERES, ASPECTOS, RECUPERACION, espera, hoy} from './catalogo.mjs';
+export const fechaLocal = ms => ms ? new Date(ms).toLocaleDateString('en-CA', {timeZone: 'America/Guayaquil'}) : '';
+
+// Une ficha, última respuesta y seguimiento. Para el estado prevalece lo más reciente entre encuesta y administración.
+export function unir({perfiles, respuestas, seguimiento}, dia = hoy()) {
+  const ultima = {}, cuantas = {};
+  for (const r of Object.values(respuestas)) {
+    cuantas[r.cedula] = (cuantas[r.cedula] || 0) + 1;
+    if (!ultima[r.cedula] || r.fecha > ultima[r.cedula].fecha) ultima[r.cedula] = r;
+  }
+  return Object.values(perfiles).map(p => {
+    const r = ultima[p.cedula] ?? null, s = seguimiento[p.cedula] ?? {recuperacion: 1, hitos: {}};
+    const manda = s.estadoTitulacion && (!r || s.estadoFecha > r.fecha);
+    const estado = manda ? s.estadoTitulacion : r?.estado ?? null;
+    // Si administración cambió el estado, las fechas de la respuesta anterior ya no miden la espera actual.
+    const e = r && estado === r.estado ? espera(r, dia) : null;
+    return {
+      ...p, nombre: `${p.apellidos} ${p.nombres}`.trim(), r, s, estado, estadoTexto: ESTADOS[estado] ?? 'Sin información',
+      graduado: estado === GRADUADO, motivos: estado === GRADUADO ? [] : r?.motivos ?? [],
+      modalidad: r?.modalidad ?? '', intencion: estado === GRADUADO ? '' : r?.intencion ?? '',
+      espera: e, respuestas: cuantas[p.cedula] || 0, fechaRespuesta: fechaLocal(r?.fecha), recuperacion: s.recuperacion || 1
+    };
+  }).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+}
+
+export function filtrar(lista, f) {
+  const igual = (v, x) => !x || v === x;
+  const q = (f.texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  return lista.filter(e => igual(e.carrera, f.carrera) && igual(e.sede, f.sede) && igual(e.periodo, f.periodo) && igual(e.modalidad, f.modalidad)
+    && (!f.estado || (f.estado === 'sin' ? !e.estado : e.estado === Number(f.estado)))
+    && (!f.requisito || e.motivos.includes(f.requisito)) && igual(e.intencion, f.intencion)
+    && (!f.recuperacion || e.recuperacion === Number(f.recuperacion))
+    && (!f.desde || (e.fechaRespuesta && e.fechaRespuesta >= f.desde)) && (!f.hasta || (e.fechaRespuesta && e.fechaRespuesta <= f.hasta))
+    && (!f.dias || (e.espera && e.espera.dias >= Number(f.dias)))
+    && (!f.contacto || (e.s.proximoContacto && e.s.proximoContacto <= f.contacto))
+    && (!q || (e.nombre + ' ' + e.nombres + ' ' + e.apellidos + ' ' + e.cedula).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(q)));
+}
+
+export const tieneRequisitos = e => !e.graduado && (e.estado === 1 || e.motivos.some(m => REQUISITOS.includes(m)));
+const contar = (lista, f) => { const n = new Map(); for (const x of lista) for (const k of [f(x)].flat()) if (k) n.set(k, (n.get(k) || 0) + 1); return n; };
+const media = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
+const ordenar = m => [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es'));
+
+export function calcular(lista) {
+  const con = lista.filter(e => e.r), grad = lista.filter(e => e.graduado), noGrad = lista.filter(e => e.estado && !e.graduado);
+  const sat = con.filter(e => e.r.satisfaccion).map(e => e.r), nps = sat.map(r => r.nps);
+  const prom = nps.filter(n => n >= 9).length, det = nps.filter(n => n <= 6).length;
+  const procesos = new Map();
+  for (const e of lista) if (e.espera) procesos.set(e.espera.proceso, [...(procesos.get(e.espera.proceso) || []), e.espera.dias]);
+  const motivos = contar(noGrad, e => e.motivos), modal = contar(con, e => e.modalidad), general = contar(sat, r => String(r.satisfaccion.general));
+  return {
+    total: lista.length, respondidas: con.length, graduados: grad.length, noGraduados: noGrad.length,
+    sinInformacion: lista.length - grad.length - noGrad.length,
+    requisitos: lista.filter(tieneRequisitos).length,
+    esperaDefensa: lista.filter(e => e.estado === 4).length, esperaIncorporacion: lista.filter(e => e.estado === 6).length,
+    interesados: noGrad.filter(e => e.intencion && e.intencion !== SIN_INTERES).length,
+    satisfaccion: media(sat.map(r => r.satisfaccion.general)), evaluaciones: sat.length,
+    nps: nps.length ? Math.round((prom - det) / nps.length * 100) : null,
+    grupos: {promotores: prom, pasivos: nps.length - prom - det, detractores: det},
+    carreras: ordenar(contar(lista, e => e.carrera)),
+    motivos: ordenar(new Map(MOTIVOS.map(m => [m.nombre, motivos.get(m.nombre) || 0]).filter(x => x[1]))),
+    modalidades: MODALIDADES.map(m => [m, modal.get(m) || 0]),
+    niveles: [1, 2, 3, 4, 5].map(n => [String(n), general.get(String(n)) || 0]),
+    aspectos: Object.entries(ASPECTOS).map(([k, n]) => [n, media(sat.map(r => r.satisfaccion[k]))]),
+    esperas: [...procesos].map(([p, d]) => [p, Math.round(media(d)), d.length]).sort((a, b) => b[1] - a[1]),
+    evolucion: evolucion(lista),
+    etapas: Object.entries(RECUPERACION).map(([n, t]) => [t, lista.filter(e => e.recuperacion === Number(n)).length])
+  };
+}
+
+// Acumulado mensual de estudiantes contactados (etapa 3 o superior) y graduados, últimos 12 meses.
+export function evolucion(lista, dia = hoy()) {
+  const mes = (e, minimo) => { const t = Object.entries(e.s.hitos || {}).filter(([n]) => Number(n) >= minimo).map(([, v]) => v); return t.length ? fechaLocal(Math.min(...t)).slice(0, 7) : null; };
+  const a = lista.map(e => mes(e, 3)).filter(Boolean), g = lista.map(e => mes(e, 9)).filter(Boolean);
+  const [y, m] = dia.split('-').map(Number);
+  return Array.from({length: 12}, (_, i) => {
+    const k = new Date(Date.UTC(y, m - 12 + i, 1)).toISOString().slice(0, 7);
+    return {mes: k, contactados: a.filter(x => x <= k).length, graduados: g.filter(x => x <= k).length};
+  });
+}

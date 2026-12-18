@@ -1,12 +1,44 @@
-# Integración de encuesta
+# Encuesta y seguimiento de titulación
 
-Proyecto Firestore: japon-49890. No se requiere Firebase Authentication para estudiantes. El navegador no debe consultar ni escribir datos personales directamente en Firestore. Un servicio de confianza con identidad IAM deberá implementar los siguientes endpoints HTTPS:
+Conexión directa del navegador a Firestore (proyecto `japon-49890`, plan Spark). Sin Authentication, Render ni servidores.
 
-- POST /identificar: cédula y código individual aleatorio; devuelve nombres, apellidos, carrera y token de sesión temporal. Respuesta genérica ante credenciales inválidas, límites de intentos y expiración.
-- POST /respuestas: token de sesión, consentimiento versionado, estado, modalidad, requisitos, fechas y respuestas. Validar esquema y derivar identidad del token; no confiar en cédula enviada por el navegador.
-- POST /admin/importar: acceso administrativo verificado por el servicio; importa Excel con cédula, nombres, apellidos y carrera; genera códigos individuales sin publicarlos.
-- GET /admin/resultados: acceso administrativo verificado; filtros y exportación.
+## Activación (una sola vez)
 
-Colecciones privadas: estutit_encuesta_perfiles, estutit_encuestas, estutit_seguimiento. Los códigos deben almacenarse como hashes resistentes, nunca en texto plano. No registrar cédulas en logs. Usar datos sintéticos para pruebas. Antes de producción, publicar reglas restrictivas y aprobar aviso de privacidad con responsable, conservación, derechos y contacto. No utilizar allow read, write: if true.
+1. Abre `encuesta/admin.html` → **Primera configuración** → **Generar clave**. Guárdala en un gestor de contraseñas.
+2. Copia el bloque de reglas que muestra la página y pégalo en Firebase → Firestore → Reglas, dentro de `match /databases/{database}/documents`. Reemplaza las líneas anteriores de `estutit_encuesta_perfiles`, `estutit_encuestas` y `estutit_seguimiento`, si existen. Conserva las reglas de las demás aplicaciones. Publica.
+3. Vuelve a la página y pulsa **Comprobar y activar**. Se comprueba en Firebase que un visitante no pueda listar, leer lo reservado ni modificar datos. Si algo está abierto, no se activa.
+4. Importa primero un archivo con datos ficticios, responde una encuesta y revisa el panel.
 
-Estado: contrato técnico, servicio intermediario y despliegue pendientes. No cargar datos reales todavía.
+`firestore.rules` contiene el mismo bloque con la huella `PENDIENTE`, que no deja entrar a nadie. Publicarlo tal cual cierra el módulo.
+
+## Cómo se protegen los datos
+
+| Dato | Dónde se guarda | Quién accede |
+|---|---|---|
+| Nombres, apellidos, carrera, período y sede | `estutit_encuesta_perfiles/{cédula}` | Quien escriba la cédula exacta. No se puede listar |
+| Respuestas recién enviadas | `estutit_encuestas/{id}` | Cualquiera puede ver el sobre cifrado; solo la clave lo abre |
+| Expediente: ficha con correos y teléfono, respuestas, seguimiento e historial | Subcolecciones de `estutit_encuesta_config/{ruta secreta}` | Solo quien tiene la clave, y los propietarios del proyecto en Firebase |
+
+- La clave es aleatoria (unos 148 bits). De ella se deriva la ruta secreta; las reglas comparan el SHA-256 de esa ruta con la huella publicada.
+- Las escrituras administrativas en rutas públicas incluyen en el mismo lote una prueba de la clave en `estutit_encuesta_sesiones/admin`, que nadie puede leer.
+- Al abrir o actualizar el panel, las respuestas se descifran, se validan, pasan al expediente y se borran del buzón.
+
+## Límites que conviene conocer
+
+- **La cédula no demuestra identidad.** Quien conozca la cédula de otra persona puede ver su nombre y carrera, y responder en su nombre. Confirma los datos importantes con el estudiante.
+- **La clave es compartida.** El responsable de cada gestión es el nombre que se escribe, no una identidad comprobada. Cambia la clave (sección **Clave**) cuando alguien deje el equipo.
+- **Sin protección contra abuso masivo.** Alguien podría enviar respuestas falsas o agotar la cuota diaria. Los envíos con cédulas fuera de la base se descartan.
+- **Cuota Spark:** 50 000 lecturas y 20 000 escrituras al día para todo el proyecto. Importar un estudiante usa unas dos escrituras. El panel guarda una copia local cifrada para descargar solo los cambios.
+- Antes de usar datos reales, la institución debe aprobar el aviso de privacidad: responsable, plazo de conservación y canal para ejercer derechos.
+
+## Criterios de cálculo
+
+- **Graduado:** estado 9. Quien ya se incorporó y espera el título (estado 8) cuenta como no graduado.
+- **No graduados:** solo estudiantes con estado conocido; los demás figuran como «sin información».
+- **Estado vigente:** el más reciente entre la última respuesta y la actualización administrativa.
+- **Satisfacción y NPS:** se preguntan en los estados 8 y 9. NPS = % promotores (9-10) − % detractores (0-6).
+- **Días de espera:** desde el cumplimiento de requisitos, la aprobación o la incorporación, según el estado, hasta la notificación o hasta hoy.
+
+## Pruebas
+
+En `pruebas-encuesta/`: `npm test` (cálculos, importación, cifrado y exportación) y `npm install && npm run reglas` (reglas con el emulador oficial; requiere Java 21). GitHub Actions ejecuta ambas al publicar en `main`.

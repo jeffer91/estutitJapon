@@ -1,0 +1,267 @@
+import * as K from './catalogo.mjs';
+import {h, selector, campo, tabla, aviso, ocupado, telefonoWhatsApp, enlaceWhatsApp} from './ui.mjs';
+import {unir, filtrar, calcular, fechaLocal} from './indicadores.mjs';
+import * as G from './graficos.mjs';
+import {validarImportacion, CAMPOS} from './validar-importacion.mjs';
+import {HOJAS, libro, plantilla} from './exportar.mjs';
+import {generarClave, huellaDeClave, claveConFormato} from './cripto.mjs';
+import {bloqueReglas} from './reglas.mjs';
+import {leerCopia, guardarCopia, borrarCopia} from './cache.mjs';
+const vista = document.getElementById('vista'), sesion = document.getElementById('sesion');
+const firebase = () => Promise.all([import('./firebase.mjs'), import('./datos.mjs')]).then(([f, d]) => ({...f, ...d}));
+let api = null, clave = '', datos = null, lista = [], filtros = {}, seccion = 'indicadores', error = e => e.message, reposo;
+const REGLAS_URL = 'https://console.firebase.google.com/project/japon-49890/firestore/rules';
+const MINUTOS = 20;
+async function conectar(c) { const f = await firebase(); error = f.mensajeError; return {f, api: await f.administracion(f.fs, f.db, c)}; }
+const aviso0 = () => h('p', {hidden: true, role: 'alert'});
+const entero = n => n == null ? '—' : n.toLocaleString('es-EC');
+const decimal = n => n == null ? '—' : n.toLocaleString('es-EC', {minimumFractionDigits: 1, maximumFractionDigits: 1});
+function descargar(blob, nombre) { const a = h('a', {href: URL.createObjectURL(blob), download: nombre}); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+
+// ---------- Acceso ----------
+function cerrarSesion(motivo = '') {
+  api = null; clave = ''; datos = null; lista = []; filtros = {}; clearTimeout(reposo);
+  document.querySelectorAll('dialog').forEach(d => d.remove()); sesion.replaceChildren(); ingreso(motivo);
+}
+function contarReposo() { if (!api) return; clearTimeout(reposo); reposo = setTimeout(() => cerrarSesion(`La sesión se cerró tras ${MINUTOS} minutos sin actividad.`), MINUTOS * 6e4); }
+for (const t of ['pointerdown', 'keydown']) addEventListener(t, contarReposo);
+
+function ingreso(nota = '') {
+  const msg = aviso0(), boton = h('button', {}, 'Entrar'), c = h('input', {type: 'password', name: 'clave', autocomplete: 'current-password', required: true});
+  vista.replaceChildren(h('form', {class: 'panel estrecho', onsubmit: ev => { ev.preventDefault(); ocupado(boton, msg, async () => {
+    const x = await conectar(c.value);
+    if (!await x.api.entrar()) throw new Error('La huella está publicada, pero falta activar el módulo. Usa «Primera configuración».');
+    await abrir(x.api, c.value);
+  }, e => error(e)); }}, h('h1', {}, 'Administración de titulación'), h('input', {type: 'text', name: 'usuario', autocomplete: 'username', value: 'titulacion', class: 'oculto', tabindex: -1, 'aria-hidden': 'true'}),
+  campo('Clave administrativa', c), msg, boton, h('button', {type: 'button', class: 'enlace', onclick: configurar}, 'Primera configuración')));
+  aviso(msg, nota);
+}
+async function abrir(a, c) {
+  api = a; clave = c; contarReposo();
+  datos = await leerCopia(c);
+  sesion.replaceChildren(h('button', {class: 'secundario', onclick: ev => actualizar(ev.currentTarget)}, 'Actualizar'), h('button', {class: 'secundario', onclick: () => cerrarSesion()}, 'Salir'));
+  if (location.hash === '#importar') seccion = 'importar';
+  await traer(); if (api) marco();
+}
+async function traer() {
+  const a = api;
+  const base = await a.sincronizar(datos);
+  const buzon = await a.recogerBuzon(base);
+  const nuevos = buzon.recibidas ? await a.sincronizar(base) : base;
+  if (api !== a) return buzon; // la sesión se cerró mientras tanto
+  datos = nuevos; lista = unir(datos); guardarCopia(clave, datos);
+  return buzon;
+}
+async function actualizar(boton) {
+  const msg = document.getElementById('general'); if (!msg) return;
+  await ocupado(boton, msg, async () => {
+    const b = await traer(); if (!api) return; mostrar();
+    aviso(msg, b.recibidas ? `${b.recibidas} respuestas nuevas.` : 'No hay respuestas nuevas.');
+    if (b.descartadas) msg.append(` Se descartaron ${b.descartadas} envíos no válidos o de cédulas que no están en la base.`);
+  }, e => error(e));
+}
+
+// Bloque de reglas listo para copiar
+function bloque(...huellas) {
+  const t = bloqueReglas(...huellas), b = h('button', {type: 'button', class: 'secundario'}, 'Copiar reglas');
+  b.onclick = async () => { await navigator.clipboard.writeText(t); b.textContent = 'Reglas copiadas'; };
+  return [h('pre', {tabindex: 0}, t), h('div', {class: 'acciones'}, b, h('a', {class: 'boton secundario', target: '_blank', rel: 'noopener', href: REGLAS_URL}, 'Abrir reglas en Firebase'))];
+}
+function mostrarClave(c, nombre) {
+  const b = h('button', {type: 'button', class: 'secundario'}, 'Copiar clave');
+  b.onclick = async () => { await navigator.clipboard.writeText(c); b.textContent = 'Clave copiada'; };
+  return [h('output', {class: 'clave'}, c), h('div', {class: 'acciones'}, b, h('button', {type: 'button', class: 'secundario', onclick: () => descargar(new Blob([`Clave administrativa de titulación\r\n${c}\r\n\r\nGuárdala en un lugar seguro. Da acceso a todos los datos de estudiantes.\r\n`], {type: 'text/plain'}), nombre)}, 'Descargar clave'))];
+}
+function configurar() {
+  const msg = aviso0(), lugar = h('div', {class: 'detalle'}), reglas = h('div', {class: 'detalle'}), activar = h('button', {type: 'button'}, 'Comprobar y activar');
+  const c = h('input', {type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX'});
+  const pintar = async () => reglas.replaceChildren(...(claveConFormato(c.value) ? bloque(await huellaDeClave(c.value)) : [h('p', {class: 'nota'}, 'Genera o escribe la clave para ver las reglas.')]));
+  c.oninput = pintar;
+  activar.onclick = () => ocupado(activar, msg, async () => {
+    const x = await conectar(c.value), abiertas = await x.f.comprobarReglas(x.f.fs, x.f.db);
+    if (abiertas.length) throw new Error('No se activó: otras reglas del proyecto permiten acceso público. Corrige esto en Firebase: ' + abiertas.join(', ') + '.');
+    await x.api.activar(); seccion = 'importar'; await abrir(x.api, c.value);
+  }, e => error(e));
+  pintar();
+  vista.replaceChildren(h('section', {class: 'panel'}, h('h1', {}, 'Primera configuración'),
+    h('h2', {}, '1. Crea la clave administrativa'), h('p', {}, 'Se genera en este navegador y no se envía a nadie. Quien la tenga verá todos los datos. Si se pierde, no se puede recuperar desde aquí.'),
+    h('div', {class: 'acciones'}, h('button', {type: 'button', onclick: () => { const n = generarClave(); c.value = n; lugar.replaceChildren(...mostrarClave(n, 'clave-titulacion.txt')); pintar(); }}, 'Generar clave')), lugar, campo('Clave administrativa', c),
+    h('h2', {}, '2. Publica las reglas en Firebase'), h('p', {}, 'Pega este bloque dentro de «match /databases/{database}/documents». Si ya existen líneas para estutit_encuesta_perfiles, estutit_encuestas o estutit_seguimiento, reemplázalas. No borres las reglas de las demás aplicaciones.'), reglas,
+    h('h2', {}, '3. Activa el módulo'), h('p', {}, 'Antes de activar se comprueba en Firebase que nadie sin la clave pueda listar, leer el expediente o modificar datos. Las reglas pueden tardar un minuto en aplicarse.'), msg,
+    h('div', {class: 'acciones'}, activar, h('button', {type: 'button', class: 'secundario', onclick: () => ingreso()}, 'Volver'))));
+}
+
+// ---------- Panel ----------
+const SECCIONES = {indicadores: ['Indicadores', verIndicadores], estudiantes: ['Estudiantes', verEstudiantes], importar: ['Importar', verImportar], exportar: ['Exportar', verExportar], clave: ['Clave', verClave]};
+function marco() {
+  vista.replaceChildren(h('h1', {}, 'Administración de titulación'), h('nav', {'aria-label': 'Secciones'}, Object.entries(SECCIONES).map(([k, [t]]) => h('button', {'data-s': k, onclick: () => { seccion = k; aviso(document.getElementById('general')); mostrar(); }}, t))),
+    h('p', {id: 'general', hidden: true, role: 'status'}), h('div', {id: 'filtros'}), h('div', {id: 'contenido'}));
+  mostrar();
+}
+function mostrar() {
+  vista.querySelectorAll('nav button').forEach(b => { if (b.dataset.s === seccion) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  const usa = ['indicadores', 'estudiantes', 'exportar'].includes(seccion) && lista.length;
+  document.getElementById('filtros').replaceChildren(...(usa ? [barraFiltros()] : []));
+  contenido();
+}
+const contenido = () => document.getElementById('contenido').replaceChildren(...[SECCIONES[seccion][1](filtrar(lista, filtros))].flat());
+const vacio = () => h('section', {class: 'panel'}, h('h2', {}, 'Todavía no hay estudiantes'), h('p', {}, 'Importa el Excel o CSV con la base de estudiantes para empezar.'), h('button', {onclick: () => { seccion = 'importar'; mostrar(); }}, 'Importar estudiantes'));
+
+function barraFiltros() {
+  const unicos = k => [...new Set(lista.map(e => e[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es')).map(x => [x, x]);
+  const cuenta = h('p', {class: 'nota', role: 'status'});
+  const contar = () => { cuenta.textContent = `${entero(filtrar(lista, filtros).length)} de ${entero(lista.length)} estudiantes`; };
+  const pon = (k, v) => { if (v) filtros[k] = v; else delete filtros[k]; pagina = 0; contar(); contenido(); };
+  const sel = (k, t, pares) => campo(t, selector({onchange: e => pon(k, e.target.value)}, pares, 'Todos', filtros[k]));
+  const inp = (k, t, a) => campo(t, h('input', {...a, value: filtros[k] || '', oninput: e => pon(k, e.target.value)}));
+  const propio = x => [x, x];
+  const extra = ['periodo', 'sede', 'modalidad', 'requisito', 'intencion', 'recuperacion', 'desde', 'hasta', 'dias', 'contacto'].some(k => filtros[k]);
+  contar();
+  return h('section', {class: 'panel filtros', 'aria-label': 'Filtros'}, h('div', {class: 'rejilla'},
+    inp('texto', 'Buscar', {type: 'search', placeholder: 'Nombre o cédula'}), sel('carrera', 'Carrera', unicos('carrera')), sel('estado', 'Estado de titulación', [['sin', 'Sin información'], ...Object.entries(K.ESTADOS)])),
+  h('details', {open: extra}, h('summary', {}, 'Más filtros'), h('div', {class: 'rejilla'}, sel('periodo', 'Período académico', unicos('periodo')), sel('sede', 'Sede', unicos('sede')), sel('modalidad', 'Modalidad', K.MODALIDADES.map(propio)), sel('requisito', 'Requisito pendiente', K.REQUISITOS.map(propio)),
+    sel('intencion', 'Intención de culminar', K.INTENCIONES.map(propio)), sel('recuperacion', 'Etapa de recuperación', Object.entries(K.RECUPERACION)), inp('desde', 'Respondió desde', {type: 'date'}), inp('hasta', 'Respondió hasta', {type: 'date'}), inp('dias', 'Días de espera, mínimo', {type: 'number', min: 0}),
+    h('label', {class: 'marca'}, h('input', {type: 'checkbox', checked: !!filtros.contacto, onchange: e => pon('contacto', e.target.checked ? K.hoy() : '')}), h('span', {}, 'Contacto programado para hoy o vencido')))),
+  h('div', {class: 'acciones'}, cuenta, h('button', {class: 'enlace', onclick: () => { filtros = {}; pagina = 0; mostrar(); }}, 'Quitar filtros')));
+}
+
+function verIndicadores(l) {
+  if (!lista.length) return vacio();
+  const k = calcular(l), C = G.COLOR, pct = n => k.total ? `${Math.round(n / k.total * 100)} % del total` : '';
+  const kpi = (t, v, n) => h('div', {class: 'kpi'}, h('span', {}, t), h('b', {}, v), h('small', {}, n || ''));
+  const est = ['', 'Estudiantes'];
+  return [h('div', {class: 'kpis'}, kpi('Total de estudiantes', entero(k.total)), kpi('Encuestas respondidas', entero(k.respondidas), pct(k.respondidas)), kpi('Estudiantes graduados', entero(k.graduados), pct(k.graduados)), kpi('Estudiantes no graduados', entero(k.noGraduados), `${entero(k.sinInformacion)} sin información`),
+    kpi('Requisitos pendientes', entero(k.requisitos), 'estudiantes'), kpi('En espera de defensa', entero(k.esperaDefensa)), kpi('En espera de incorporación', entero(k.esperaIncorporacion)), kpi('Interesados en culminar', entero(k.interesados), 'no graduados'),
+    kpi('Satisfacción promedio', decimal(k.satisfaccion), `sobre 5 · ${entero(k.evaluaciones)} evaluaciones`), kpi('Índice NPS', k.nps == null ? '—' : String(k.nps), 'de −100 a 100')),
+  h('div', {class: 'graficos'},
+    G.tarjeta('Graduados y no graduados', '', G.circular([['Graduados', k.graduados, C.principal], ['No graduados', k.noGraduados, C.dorado], ['Sin información', k.sinInformacion, C.neutro]], [entero(k.total), 'estudiantes']), ['Situación', est[1]], k.total ? [['Graduados', k.graduados], ['No graduados', k.noGraduados], ['Sin información', k.sinInformacion]] : []),
+    G.tarjeta('Estudiantes por carrera', '', G.barrasH(k.carreras), ['Carrera', est[1]], k.carreras),
+    G.tarjeta('Motivos de no graduación', 'Un estudiante puede señalar varios.', G.barrasH(k.motivos), ['Motivo', est[1]], k.motivos),
+    G.tarjeta('Modalidades de titulación', '', G.barrasH(k.modalidades), ['Modalidad', est[1]], k.respondidas ? k.modalidades : []),
+    G.tarjeta('Nivel de satisfacción general', '1: muy insatisfecho · 5: muy satisfecho', G.columnas(k.niveles), ['Nivel', 'Respuestas'], k.evaluaciones ? k.niveles : []),
+    G.tarjeta('Satisfacción por aspecto', 'Promedio sobre 5', G.barrasH(k.aspectos, {max: 5, formato: decimal, unidad: 'sobre 5'}), ['Aspecto', 'Promedio'], k.evaluaciones ? k.aspectos.map(([a, b]) => [a, decimal(b)]) : []),
+    G.tarjeta('Recomendación (NPS)', 'Promotores: 9-10 · Pasivos: 7-8 · Detractores: 0-6', G.apilada([['Promotores', k.grupos.promotores, C.principal], ['Pasivos', k.grupos.pasivos, C.neutro], ['Detractores', k.grupos.detractores, C.dorado]]), ['Grupo', 'Respuestas'], k.nps == null ? [] : [['Promotores', k.grupos.promotores], ['Pasivos', k.grupos.pasivos], ['Detractores', k.grupos.detractores]]),
+    G.tarjeta('Días de espera por proceso', 'Promedio de días', G.barrasH(k.esperas.map(([a, b, n]) => [a, b, `${n} ${n === 1 ? 'estudiante' : 'estudiantes'}`]), {unidad: 'días'}), ['Proceso', 'Días', 'Estudiantes'], k.esperas),
+    G.tarjeta('Etapas de recuperación', '', G.barrasH(k.etapas), ['Etapa', est[1]], k.total ? k.etapas : [], true),
+    G.tarjeta('Evolución de la recuperación', 'Acumulado mensual. Contactados: alcanzaron la etapa 3 o una posterior.', G.lineas(k.evolucion, [{nombre: 'Contactados', clave: 'contactados', color: C.principal}, {nombre: 'Graduados', clave: 'graduados', color: C.dorado}]), ['Mes', 'Contactados', 'Graduados'], k.evolucion.some(p => p.contactados) ? k.evolucion.map(p => [p.mes, p.contactados, p.graduados]) : [], true))];
+}
+
+let pagina = 0; const POR_PAGINA = 50;
+function verEstudiantes(l) {
+  if (!lista.length) return vacio();
+  if (!l.length) return h('section', {class: 'panel'}, h('p', {}, 'Ningún estudiante coincide con los filtros.'));
+  const paginas = Math.ceil(l.length / POR_PAGINA); pagina = Math.min(pagina, paginas - 1);
+  const ir = n => { pagina = n; contenido(); };
+  return h('section', {class: 'panel'}, tabla(['Estudiante', 'Carrera', 'Estado de titulación', 'Etapa', 'Espera', 'Próximo contacto', 'Responsable'], l.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA).map(e => [
+    h('button', {class: 'enlace', onclick: () => ficha(e.cedula)}, e.nombre, h('small', {}, e.cedula)), e.carrera, e.estadoTexto, K.RECUPERACION[e.recuperacion], e.espera ? `${e.espera.dias} días` : '', e.s.proximoContacto || '', e.s.responsable || ''])),
+  paginas > 1 && h('div', {class: 'acciones'}, h('button', {class: 'secundario', disabled: !pagina, onclick: () => ir(pagina - 1)}, 'Anterior'), h('span', {}, `Página ${pagina + 1} de ${paginas}`), h('button', {class: 'secundario', disabled: pagina === paginas - 1, onclick: () => ir(pagina + 1)}, 'Siguiente')));
+}
+
+// ---------- Ficha individual ----------
+function ficha(cedula) {
+  const e = lista.find(x => x.cedula === cedula), r = e.r, s = e.s, msg = aviso0();
+  const pares = p => h('dl', {class: 'ficha'}, p.filter(x => x[1] !== '' && x[1] != null).map(([a, b]) => h('div', {}, h('dt', {}, a), h('dd', {}, b))));
+  const tel = telefonoWhatsApp(e.telefono), correo = e.correoPersonal || e.correoInstitucional;
+  const saludo = `Hola, ${e.nombres}. Te escribimos de la Coordinación de Titulación del Universitario Japón para acompañarte en tu proceso de titulación.`;
+  const c = {
+    estado: selector({}, Object.entries(K.ESTADOS), 'Sin información', e.estado), etapa: selector({}, Object.entries(K.RECUPERACION), null, e.recuperacion),
+    ultimo: h('input', {type: 'date', value: s.ultimoContacto || '', max: K.hoy()}), proximo: h('input', {type: 'date', value: s.proximoContacto || ''}),
+    responsable: h('input', {value: s.responsable || '', maxlength: 100, list: 'responsables'}), obs: h('textarea', {rows: 3, maxlength: 3000}), nota: h('textarea', {rows: 2, maxlength: 1000, placeholder: 'Ejemplo: llamada, se envió lista de requisitos'})
+  };
+  c.obs.value = s.observaciones || '';
+  c.etapa.onchange = () => { if (c.etapa.value === '9') c.estado.value = '9'; };
+  c.estado.onchange = () => { if (c.estado.value) c.etapa.value = String(Math.max(Number(c.etapa.value), K.ETAPA_POR_ESTADO[c.estado.value])); };
+  const hist = h('div', {}, h('p', {class: 'nota'}, 'Cargando…'));
+  const boton = h('button', {}, 'Guardar seguimiento');
+  const d = h('dialog', {'aria-label': 'Ficha de ' + e.nombre}, h('div', {class: 'd-cab'}, h('h2', {}, e.nombre), h('button', {class: 'secundario', onclick: () => d.close()}, 'Cerrar')),
+    pares([['Cédula', e.cedula], ['Carrera', e.carrera], ['Período académico', e.periodo], ['Sede', e.sede], ['Correo institucional', e.correoInstitucional], ['Correo personal', e.correoPersonal], ['Teléfono', e.telefono]]),
+    h('div', {class: 'acciones'}, tel ? h('a', {class: 'boton', target: '_blank', rel: 'noopener', href: enlaceWhatsApp(tel, saludo)}, 'WhatsApp') : h('span', {class: 'nota'}, 'Sin teléfono válido para WhatsApp.'),
+      correo ? h('a', {class: 'boton secundario', href: `mailto:${encodeURIComponent(correo).replace('%40', '@')}?subject=${encodeURIComponent('Tu proceso de titulación')}&body=${encodeURIComponent(saludo)}`}, 'Correo electrónico') : h('span', {class: 'nota'}, 'Sin correo registrado.')),
+    h('h3', {}, 'Última respuesta'), r ? pares([['Fecha', fechaLocal(r.fecha)], ['Estado declarado', K.ESTADOS[r.estado]], ['Modalidad', r.modalidad], ['Motivos', (r.motivos || []).join(', ')], ['Otro motivo', r.otroMotivo], ['Intención de culminar', r.intencion],
+      ...Object.keys(K.FECHAS).map(f => [K.etiquetaFecha(f, r.estado).replace('aprobaste tu', 'aprobó su').replace('tu incorporación', 'su incorporación'), r[f]]), ['Días de espera', e.espera ? `${e.espera.dias} (${e.espera.proceso.toLowerCase()})` : ''], ['Satisfacción', r.satisfaccion && Object.entries(r.satisfaccion).map(([k, v]) => `${K.ASPECTOS[k]}: ${v}`).join(' · ')], ['Recomendación', r.nps != null ? `${r.nps}/10` : ''], ['Debería mejorar', r.mejora], ['Observaciones', r.observaciones]]) : h('p', {class: 'nota'}, 'No ha respondido la encuesta.'),
+    h('form', {onsubmit: ev => { ev.preventDefault(); ocupado(boton, msg, guardar, x => error(x)); }}, h('h3', {}, 'Seguimiento'), h('div', {class: 'rejilla'}, campo('Estado de titulación', c.estado), campo('Etapa de recuperación', c.etapa), campo('Fecha de último contacto', c.ultimo), campo('Próximo contacto', c.proximo), campo('Responsable', c.responsable)),
+      h('datalist', {id: 'responsables'}, [...new Set(lista.map(x => x.s.responsable).filter(Boolean))].map(x => h('option', {value: x}))), campo('Observaciones administrativas', c.obs), campo('Registrar una gestión en el historial (opcional)', c.nota), msg, h('div', {class: 'acciones'}, boton)),
+    h('h3', {}, 'Historial'), hist,
+    h('details', {}, h('summary', {}, 'Eliminar estudiante'), h('p', {}, 'Borra su ficha, respuestas, seguimiento e historial de Firebase. No se puede deshacer.'), h('button', {class: 'peligro', onclick: ev => { if (confirm(`¿Eliminar definitivamente todos los datos de ${e.nombre}?`)) ocupado(ev.currentTarget, msg, async () => { await api.eliminar(cedula, datos); await traer(); d.close(); mostrar(); }, x => error(x)); }}, 'Eliminar definitivamente')));
+  async function guardar() {
+    const cambios = {}, detalle = [], poner = (k, v, t, txt = v) => { if ((s[k] ?? '') !== v) { cambios[k] = v; detalle.push(`${t}: ${txt || 'sin dato'}`); } };
+    const est = Number(c.estado.value) || null, etapa = Number(c.etapa.value);
+    if (est !== e.estado) { cambios.estadoTitulacion = est; cambios.estadoFecha = Date.now(); detalle.push('Estado: ' + (K.ESTADOS[est] ?? 'sin información')); }
+    if (etapa !== e.recuperacion) { cambios.recuperacion = etapa; detalle.push('Etapa: ' + K.RECUPERACION[etapa]); }
+    poner('ultimoContacto', c.ultimo.value, 'Último contacto'); poner('proximoContacto', c.proximo.value, 'Próximo contacto'); poner('responsable', c.responsable.value.trim(), 'Responsable');
+    poner('observaciones', c.obs.value.trim(), 'Observaciones', 'actualizadas');
+    if (c.nota.value.trim()) detalle.unshift(c.nota.value.trim());
+    if (!detalle.length) throw new Error('No hay cambios que guardar.');
+    datos.seguimiento[cedula] = await api.guardarSeguimiento(cedula, cambios, detalle.join(' · '));
+    lista = unir(datos); guardarCopia(clave, datos); d.close(); mostrar(); aviso(document.getElementById('general'), `Seguimiento de ${e.nombre} guardado.`);
+  }
+  d.onclose = () => d.remove(); document.body.append(d); d.showModal();
+  api.historial(cedula).then(x => hist.replaceChildren(x.length ? tabla(['Fecha', 'Gestión', 'Responsable'], x.map(y => [new Date(y.fecha).toLocaleString('es-EC', {timeZone: 'America/Guayaquil', dateStyle: 'short', timeStyle: 'short'}), y.detalle, y.responsable])) : h('p', {class: 'nota'}, 'Sin gestiones registradas.')), x => hist.replaceChildren(h('p', {class: 'aviso error'}, error(x))));
+}
+
+// ---------- Importar ----------
+export async function leerArchivo(f) {
+  if (!/\.(xlsx|csv)$/i.test(f.name)) throw new Error('Usa un archivo .xlsx o .csv.');
+  if (f.size > 15e6) throw new Error('El archivo supera 15 MB.');
+  const b = await f.arrayBuffer(); let w;
+  if (/\.csv$/i.test(f.name)) { let t; try { t = new TextDecoder('utf-8', {fatal: true}).decode(b); } catch { t = new TextDecoder('windows-1252').decode(b); } w = XLSX.read(t, {type: 'string', raw: true}); }
+  else w = XLSX.read(b, {type: 'array'});
+  return XLSX.utils.sheet_to_json(w.Sheets[w.SheetNames[0]], {defval: '', raw: false});
+}
+function verImportar() {
+  const msg = aviso0(), res = h('div', {class: 'detalle'}), archivo = h('input', {type: 'file', accept: '.xlsx,.csv'});
+  archivo.onchange = () => archivo.files[0] && ocupado(archivo, msg, async () => {
+    res.replaceChildren();
+    const v = validarImportacion(await leerArchivo(archivo.files[0]), datos.perfiles);
+    if (v.faltan.length) throw new Error('Faltan columnas obligatorias: ' + v.faltan.join(', ') + '. Descarga la plantilla para ver el formato.');
+    if (!v.filas.length) throw new Error('El archivo no tiene filas con datos.');
+    const n = t => v.filas.filter(x => x.tipo === t).length, T = {nuevo: 'Nuevo', actualiza: 'Actualiza', igual: 'Sin cambios', duplicado: 'Duplicado', error: 'Error'};
+    const act = h('input', {type: 'checkbox', checked: true}), boton = h('button', {}), prog = h('progress', {hidden: true});
+    const elegidos = () => v.filas.filter(x => x.tipo === 'nuevo' || (x.tipo === 'actualiza' && act.checked)).map(x => x.registro);
+    const rotulo = () => { const k = elegidos().length; boton.textContent = k ? `Guardar ${entero(k)} estudiantes` : 'No hay nada que guardar'; boton.disabled = !k; };
+    act.onchange = rotulo; rotulo();
+    boton.onclick = () => ocupado(boton, msg, async () => {
+      const x = elegidos(); let hechos = 0; prog.hidden = false; prog.max = x.length; prog.value = 0; archivo.disabled = true;
+      try { await api.importar(x, k => { hechos = k; prog.value = k; contarReposo(); }); } catch (e) { throw new Error(`${error(e)} Se guardaron ${hechos} de ${x.length}. Vuelve a cargar el mismo archivo para continuar.`); } finally { prog.hidden = true; archivo.disabled = false; await traer().catch(() => {}); }
+      mostrar(); aviso(document.getElementById('general'), `${entero(x.length)} estudiantes guardados en Firebase.`);
+    });
+    const orden = {error: 0, duplicado: 1, actualiza: 2, nuevo: 3, igual: 4}, muestra = [...v.filas].sort((a, b) => orden[a.tipo] - orden[b.tipo]);
+    res.replaceChildren(h('h3', {}, 'Vista previa'), h('ul', {class: 'resumen'}, Object.entries(T).map(([k, t]) => h('li', {class: k}, h('b', {}, entero(n(k))), t))), elegidos().length > 9000 && h('p', {class: 'aviso'}, 'Firebase gratuito admite 20 000 escrituras diarias y cada estudiante usa unas dos. Si se alcanza el límite, carga el mismo archivo al día siguiente para continuar.'),
+      n('actualiza') > 0 && h('label', {class: 'marca'}, act, h('span', {}, 'Actualizar los estudiantes que ya existen')), h('div', {class: 'acciones'}, boton, prog),
+      tabla(['Fila', 'Resultado', 'Cédula', 'Nombres', 'Apellidos', 'Carrera', 'Observación'], muestra.slice(0, 100).map(x => [x.fila, h('span', {class: 'etiqueta ' + x.tipo}, T[x.tipo]), x.registro.cedula, x.registro.nombres, x.registro.apellidos, x.registro.carrera, [...x.errores, ...x.avisos].join('. ')])), muestra.length > 100 && h('p', {class: 'nota'}, `Se muestran 100 de ${entero(muestra.length)} filas, primero las que tienen problemas.`));
+  }, e => error(e));
+  return h('section', {class: 'panel'}, h('h2', {}, 'Importar estudiantes'), h('p', {}, 'Obligatorios: ' + CAMPOS.filter(c => c.obligatorio).map(c => c.nombre).join(', ') + '. Nada se guarda hasta que confirmes.'),
+    h('div', {class: 'acciones'}, h('button', {class: 'secundario', onclick: () => XLSX.writeFile(plantilla(XLSX), 'plantilla-estudiantes.xlsx')}, 'Descargar plantilla Excel'), h('a', {class: 'boton secundario', href: 'plantilla-estudiantes.csv', download: true}, 'Plantilla CSV')), campo('Archivo Excel (.xlsx) o CSV', archivo), msg, res);
+}
+
+// ---------- Exportar ----------
+function verExportar(l) {
+  if (!lista.length) return vacio();
+  const msg = aviso0(), cajas = Object.entries(HOJAS).map(([k, [t]]) => h('label', {class: 'marca'}, h('input', {type: 'checkbox', value: k, checked: true}), h('span', {}, t)));
+  const boton = h('button', {}, 'Descargar Excel');
+  boton.onclick = () => ocupado(boton, msg, async () => {
+    const claves = cajas.map(c => c.querySelector('input')).filter(c => c.checked).map(c => c.value);
+    if (!claves.length) throw new Error('Marca al menos una hoja.');
+    const historial = claves.includes('historial') ? await api.historialCompleto() : [];
+    XLSX.writeFile(libro(XLSX, claves, {lista: l, respuestas: datos.respuestas, historial}), `titulacion-${K.hoy()}.xlsx`);
+  }, e => error(e));
+  return h('section', {class: 'panel'}, h('h2', {}, 'Exportar a Excel'), h('p', {}, `Se exportan los ${entero(l.length)} estudiantes que cumplen los filtros. Para exportar todo, quita los filtros.`), h('fieldset', {class: 'opciones'}, h('legend', {}, 'Hojas del archivo'), cajas), msg, boton);
+}
+
+// ---------- Clave ----------
+function verClave() {
+  const msg = aviso0(), zona = h('div', {class: 'detalle'});
+  const empezar = h('button', {onclick: async () => {
+    const nueva = generarClave(), a = await huellaDeClave(clave), b = await huellaDeClave(nueva), mover = h('button', {type: 'button'}, 'Mover los datos a la clave nueva');
+    const avance = h('p', {class: 'nota', role: 'status'});
+    mover.onclick = () => ocupado(mover, msg, async () => {
+      await traer(); await api.cambiarClave(nueva, (n, t) => { avance.textContent = `${entero(n)} de ${entero(t)} operaciones`; contarReposo(); });
+      await borrarCopia(); const x = await conectar(nueva); await x.api.entrar(); await abrir(x.api, nueva);
+      seccion = 'clave'; mostrar(); document.getElementById('contenido').replaceChildren(h('section', {class: 'panel'}, h('h2', {}, 'Clave cambiada'), h('p', {}, 'Ya estás usando la clave nueva. Publica ahora estas reglas para anular por completo la anterior.'), bloque(b)));
+    }, e => error(e));
+    zona.replaceChildren(h('h3', {}, '1. Guarda la clave nueva'), ...mostrarClave(nueva, 'clave-titulacion-nueva.txt'), h('h3', {}, '2. Publica las reglas con ambas huellas'), ...bloque(a, b), h('h3', {}, '3. Mueve los datos'), h('p', {}, 'Nadie más debe usar el panel durante el cambio. No cierres esta página.'), mover, avance);
+  }}, 'Empezar el cambio');
+  return h('section', {class: 'panel'}, h('h2', {}, 'Cambiar la clave'), h('p', {}, 'Hazlo si alguien que la conoce deja el equipo o si pudo filtrarse. Usa unas dos escrituras por cada registro guardado.'), empezar, msg, zona,
+    h('h2', {}, 'Copia en este equipo'), h('p', {}, 'Para gastar menos cuota de Firebase, este navegador conserva una copia cifrada con la clave.'), h('button', {class: 'secundario', onclick: async ev => { const b = ev.currentTarget; await borrarCopia(); b.textContent = 'Copia borrada'; }}, 'Borrar la copia de este equipo'));
+}
+ingreso();

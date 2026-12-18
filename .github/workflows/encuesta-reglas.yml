@@ -1,0 +1,23 @@
+name: Probar reglas de la encuesta
+on:
+  push:
+    branches: [main]
+    paths: ['encuesta/**', 'pruebas-encuesta/**', 'firestore.rules', '.github/workflows/encuesta-reglas.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reglas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Instalar herramientas de prueba
+        working-directory: pruebas-encuesta
+        run: npm install --no-audit --no-fund
+      - name: Recorrido con el emulador oficial de Firestore
+        working-directory: pruebas-encuesta
+        run: npm run reglas

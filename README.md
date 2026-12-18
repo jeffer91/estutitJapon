@@ -55,3 +55,10 @@ La pestaña Cronograma consulta la colección `estutit_cronogramas_publicos` del
 **Activación:** revisar las reglas vigentes en Firebase Console y añadir únicamente el bloque `match /estutit_cronogramas_publicos/{id}` de `firestore.rules` dentro de `match /databases/{database}/documents`. No sustituir las reglas de otras aplicaciones del proyecto. La lectura es pública solo para documentos publicados; escritura por navegador denegada. Las cuentas IAM pueden publicar y deben garantizar que el contenido sea exclusivamente general. La regla del repositorio no se despliega automáticamente.
 
 En Administración → Cronograma: cargar Excel, validar y descargar «Preparar JSON público para Firebase». Se excluyen las observaciones del Excel. Revisar los títulos y todos los campos para eliminar cédulas, nombres de estudiantes, calificaciones y convocatorias individuales. Publicar un documento por grupo en la colección indicada mediante Firebase Console (o el script IAM incluido: `node publicar-cronograma.mjs cronograma_publico.json --confirmar-publicacion`, con gcloud autenticado y permisos de Firestore). El script sin la bandera solo valida y muestra el ID. Para retirar un cronograma, establecer `publicado=false` en Firebase Console. No se publican calendarios ficticios ni datos automáticamente.
+
+
+## Encuesta y seguimiento de titulación
+- Estudiantes: https://jeffer91.github.io/estutitJapon/encuesta/
+- Administración e importación: https://jeffer91.github.io/estutitJapon/encuesta/admin.html
+
+Módulo independiente con conexión directa a Firestore (plan Spark), sin Authentication y sin servidor. Sustituye a la API anterior en Render. La activación, el modelo de seguridad y sus límites están en `encuesta/INTEGRACION.md`.
