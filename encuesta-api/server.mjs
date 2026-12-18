@@ -63,6 +63,25 @@ app.post('/admin/codigo',admin,async(req,res)=>{
  res.json({codigo});
  }catch{res.status(503).json({error:'No se pudo emitir el código'});}
 });
+app.post('/respuestas',async(req,res)=>{
+ const {token,consentimiento,graduado,satisfaccion,recomendacion,modalidad,motivos,mejoras,intencion}=req.body||{};
+ const modalidades=['Examen complexivo','Proyecto experimental','Artículo académico','Ensayo académico','Trabajo de Integración Curricular','Sin seleccionar'];
+ if(typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))return res.status(401).json({error:'Sesión inválida'});
+ if(consentimiento!==true||typeof graduado!=='boolean'||!Number.isInteger(satisfaccion)||satisfaccion<1||satisfaccion>5||!Number.isInteger(recomendacion)||recomendacion<0||recomendacion>10||(!graduado&&!modalidades.includes(modalidad))||typeof mejoras!=='string'||mejoras.length>2000||(!graduado&&(!Array.isArray(motivos)||motivos.length>20||motivos.some(x=>typeof x!=='string'||x.length>200)||typeof intencion!=='boolean')))return res.status(400).json({error:'Respuestas inválidas'});
+ const sesion=db.collection('estutit_encuesta_sesiones').doc(createHash('sha256').update(token).digest('hex'));
+ try{
+ const resultado=await db.runTransaction(async tx=>{
+ const snap=await tx.get(sesion),s=snap.data();
+ if(!s||s.expira<=Date.now())return false;
+ const ref=db.collection('estutit_encuestas').doc(s.cedula);
+ tx.set(ref,{cedula:s.cedula,consentimiento:true,graduado,satisfaccion,recomendacion,modalidad:graduado?null:modalidad,motivos:graduado?[]:motivos,mejoras,intencion:graduado?null:intencion,fecha:new Date().toISOString()});
+ tx.delete(sesion);
+ return true;
+ });
+ if(!resultado)return res.status(401).json({error:'Sesión inválida o vencida'});
+ res.json({guardado:true});
+ }catch{res.status(503).json({error:'No se pudo guardar la encuesta'});}
+});
 app.use((_req,res)=>res.status(404).json({error:'Ruta no disponible'}));
 app.use((err,req,res,next)=>res.status(400).json({error:'Solicitud inválida'}));
 app.listen(Number(process.env.PORT||8080),'0.0.0.0');
