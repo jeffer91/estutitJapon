@@ -1,7 +1,7 @@
 import express from 'express';
 import {initializeApp, applicationDefault} from 'firebase-admin/app';
 import {getFirestore} from 'firebase-admin/firestore';
-import {timingSafeEqual,createHash} from 'node:crypto';
+import {timingSafeEqual,createHash,randomBytes} from 'node:crypto';
 const projectId='japon-49890';
 const secret=process.env.ENCUESTA_ADMIN_TOKEN;
 if(!secret || secret.length<32) throw new Error('Configurar ENCUESTA_ADMIN_TOKEN privado de al menos 32 caracteres');
@@ -38,6 +38,30 @@ app.post('/admin/importar',admin,async(req,res)=>{
   for(const x of registros)batch.set(db.collection('estutit_encuesta_perfiles').doc(x.cedula),x,{merge:true});
   await batch.commit();res.json({guardados:registros.length});
  }catch{res.status(503).json({error:'No se pudo guardar el lote'});}
+});
+// Identificación con código individual de alta entropía, emitido por administración.
+app.post('/identificar',async(req,res)=>{
+ const {cedula,codigo}=req.body||{};
+ const rechazo=()=>res.status(401).json({error:'Credenciales inválidas'});
+ if(typeof cedula!=='string'||!/^\d{10}$/.test(cedula)||typeof codigo!=='string'||!/^[a-f0-9]{48}$/.test(codigo))return rechazo();
+ try{
+ const doc=await db.collection('estutit_encuesta_perfiles').doc(cedula).get();
+ const p=doc.data();
+ const hash=createHash('sha256').update(codigo).digest('hex');
+ if(!p||typeof p.codigoHash!=='string'||!/^[a-f0-9]{64}$/.test(p.codigoHash)||!timingSafeEqual(Buffer.from(hash,'hex'),Buffer.from(p.codigoHash,'hex')))return rechazo();
+ const token=randomBytes(32).toString('hex');
+ await db.collection('estutit_encuesta_sesiones').doc(createHash('sha256').update(token).digest('hex')).set({cedula,expira:Date.now()+1800000});
+ res.json({nombres:p.nombres,apellidos:p.apellidos,carrera:p.carrera,token});
+ }catch{res.status(503).json({error:'Servicio no disponible'});}
+});
+app.post('/admin/codigo',admin,async(req,res)=>{
+ const cedula=req.body?.cedula;
+ if(typeof cedula!=='string'||!/^\d{10}$/.test(cedula))return res.status(400).json({error:'Cédula inválida'});
+ try{
+ const codigo=randomBytes(24).toString('hex');
+ await db.collection('estutit_encuesta_perfiles').doc(cedula).update({codigoHash:createHash('sha256').update(codigo).digest('hex')});
+ res.json({codigo});
+ }catch{res.status(503).json({error:'No se pudo emitir el código'});}
 });
 app.use((_req,res)=>res.status(404).json({error:'Ruta no disponible'}));
 app.use((err,req,res,next)=>res.status(400).json({error:'Solicitud inválida'}));
