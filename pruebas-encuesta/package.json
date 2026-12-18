@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test nucleo.test.mjs",
-    "reglas": "firebase emulators:exec --only firestore --project demo-estutit --config firebase.json \"node --test reglas.emulador.mjs\""
+    "reglas": "cp ../firestore.rules copia.rules && firebase emulators:exec --only firestore --project demo-estutit --config firebase.json \"node --test reglas.emulador.mjs\""
   },
   "devDependencies": { "firebase": "10.14.1", "firebase-tools": "^14.0.0" }
 }
