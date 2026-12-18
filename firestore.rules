@@ -114,6 +114,10 @@ service cloud.firestore {
         && evaluation(request.resource.data);
       allow delete: if false;
     }
+    // Encuesta: acceso exclusivamente mediante servicio IAM, sin acceso directo del navegador.
+    match /estutit_encuesta_perfiles/{id} { allow read, write: if false; }
+    match /estutit_encuestas/{id} { allow read, write: if false; }
+    match /estutit_seguimiento/{id} { allow read, write: if false; }
     // Conservar reglas específicas seguras de otras apps, nunca un permiso global público.
     match /{document=**} { allow read, write: if false; }
   }
