@@ -27,11 +27,17 @@ function cerrarSesion(motivo = '') {
 function contarReposo() { if (!api) return; clearTimeout(reposo); reposo = setTimeout(() => cerrarSesion(`La sesión se cerró tras ${MINUTOS} minutos sin actividad.`), MINUTOS * 6e4); }
 for (const t of ['pointerdown', 'keydown']) addEventListener(t, contarReposo);
 
+// Activa solo si Firebase niega el acceso público.
+async function activarModulo({f, api: a}) {
+  const abiertas = await f.comprobarReglas(f.fs, f.db);
+  if (abiertas.length) throw new Error('No se activó: otras reglas del proyecto permiten acceso público. Corrige esto en Firebase: ' + abiertas.join(', ') + '.');
+  await a.activar();
+}
 function ingreso(nota = '') {
   const msg = aviso0(), boton = h('button', {}, 'Entrar'), c = h('input', {type: 'password', name: 'clave', autocomplete: 'current-password', required: true});
   vista.replaceChildren(h('form', {class: 'panel estrecho', onsubmit: ev => { ev.preventDefault(); ocupado(boton, msg, async () => {
     const x = await conectar(c.value);
-    if (!await x.api.entrar()) throw new Error('La huella está publicada, pero falta activar el módulo. Usa «Primera configuración».');
+    if (!await x.api.entrar()) await activarModulo(x); // primer ingreso con la huella ya publicada
     await abrir(x.api, c.value);
   }, e => error(e)); }}, h('h1', {}, 'Administración de titulación'), h('input', {type: 'text', name: 'usuario', autocomplete: 'username', value: 'titulacion', class: 'oculto', tabindex: -1, 'aria-hidden': 'true'}),
   campo('Clave administrativa', c), msg, boton, h('button', {type: 'button', class: 'enlace', onclick: configurar}, 'Primera configuración')));
@@ -79,9 +85,8 @@ function configurar() {
   const pintar = async () => reglas.replaceChildren(...(claveConFormato(c.value) ? bloque(await huellaDeClave(c.value)) : [h('p', {class: 'nota'}, 'Genera o escribe la clave para ver las reglas.')]));
   c.oninput = pintar;
   activar.onclick = () => ocupado(activar, msg, async () => {
-    const x = await conectar(c.value), abiertas = await x.f.comprobarReglas(x.f.fs, x.f.db);
-    if (abiertas.length) throw new Error('No se activó: otras reglas del proyecto permiten acceso público. Corrige esto en Firebase: ' + abiertas.join(', ') + '.');
-    await x.api.activar(); seccion = 'importar'; await abrir(x.api, c.value);
+    const x = await conectar(c.value);
+    await activarModulo(x); seccion = 'importar'; await abrir(x.api, c.value);
   }, e => error(e));
   pintar();
   vista.replaceChildren(h('section', {class: 'panel'}, h('h1', {}, 'Primera configuración'),
