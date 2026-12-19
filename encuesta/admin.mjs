@@ -27,6 +27,10 @@ function cerrarSesion(motivo = '') {
 function contarReposo() { if (!api) return; clearTimeout(reposo); reposo = setTimeout(() => cerrarSesion(`La sesión se cerró tras ${MINUTOS} minutos sin actividad.`), MINUTOS * 6e4); }
 for (const t of ['pointerdown', 'keydown']) addEventListener(t, contarReposo);
 
+// Clave recordada solo en este equipo, si la persona lo elige. «Salir» la olvida.
+const RECUERDO = 'estutit-encuesta-clave';
+const recordada = () => { try { return localStorage.getItem(RECUERDO) || ''; } catch { return ''; } };
+const recordar = c => { try { if (c) localStorage.setItem(RECUERDO, c); else localStorage.removeItem(RECUERDO); } catch { /* sin almacenamiento */ } };
 // Activa solo si Firebase niega el acceso público.
 async function activarModulo({f, api: a}) {
   const abiertas = await f.comprobarReglas(f.fs, f.db);
@@ -34,19 +38,19 @@ async function activarModulo({f, api: a}) {
   await a.activar();
 }
 function ingreso(nota = '') {
-  const msg = aviso0(), boton = h('button', {}, 'Entrar'), c = h('input', {type: 'password', name: 'clave', autocomplete: 'current-password', required: true});
+  const msg = aviso0(), boton = h('button', {}, 'Entrar'), c = h('input', {type: 'password', name: 'clave', autocomplete: 'current-password', required: true, value: recordada()}), guardar = h('input', {type: 'checkbox', checked: !!recordada()});
   vista.replaceChildren(h('form', {class: 'panel estrecho', onsubmit: ev => { ev.preventDefault(); ocupado(boton, msg, async () => {
     const x = await conectar(c.value);
     if (!await x.api.entrar()) await activarModulo(x); // primer ingreso con la huella ya publicada
-    await abrir(x.api, c.value);
+    recordar(guardar.checked ? c.value : ''); await abrir(x.api, c.value);
   }, e => error(e)); }}, h('h1', {}, 'Administración de titulación'), h('input', {type: 'text', name: 'usuario', autocomplete: 'username', value: 'titulacion', class: 'oculto', tabindex: -1, 'aria-hidden': 'true'}),
-  campo('Clave administrativa', c), msg, boton, h('button', {type: 'button', class: 'enlace', onclick: configurar}, 'Primera configuración')));
+  campo('Clave administrativa', c), h('label', {class: 'marca'}, guardar, h('span', {}, 'Recordar en este equipo (no lo uses en equipos compartidos)')), msg, boton, h('button', {type: 'button', class: 'enlace', onclick: configurar}, 'Primera configuración')));
   aviso(msg, nota);
 }
 async function abrir(a, c) {
   api = a; clave = c; contarReposo();
   datos = await leerCopia(c);
-  sesion.replaceChildren(h('button', {class: 'secundario', onclick: ev => actualizar(ev.currentTarget)}, 'Actualizar'), h('button', {class: 'secundario', onclick: () => cerrarSesion()}, 'Salir'));
+  sesion.replaceChildren(h('button', {class: 'secundario', onclick: ev => actualizar(ev.currentTarget)}, 'Actualizar'), h('button', {class: 'secundario', onclick: () => { recordar(''); cerrarSesion(); }}, 'Salir'));
   if (location.hash === '#importar') seccion = 'importar';
   await traer(); if (api) marco();
 }
@@ -271,7 +275,7 @@ function verClave() {
     const avance = h('p', {class: 'nota', role: 'status'});
     mover.onclick = () => ocupado(mover, msg, async () => {
       await traer(); await api.cambiarClave(nueva, (n, t) => { avance.textContent = `${entero(n)} de ${entero(t)} operaciones`; contarReposo(); });
-      await borrarCopia(); const x = await conectar(nueva); await x.api.entrar(); await abrir(x.api, nueva);
+      await borrarCopia(); if (recordada()) recordar(nueva); const x = await conectar(nueva); await x.api.entrar(); await abrir(x.api, nueva);
       seccion = 'clave'; mostrar(); document.getElementById('contenido').replaceChildren(h('section', {class: 'panel'}, h('h2', {}, 'Clave cambiada'), h('p', {}, 'Ya estás usando la clave nueva. Publica ahora estas reglas para anular por completo la anterior.'), bloque(b)));
     }, e => error(e));
     zona.replaceChildren(h('h3', {}, '1. Guarda la clave nueva'), ...mostrarClave(nueva, 'clave-titulacion-nueva.txt'), h('h3', {}, '2. Publica las reglas con ambas huellas'), ...bloque(a, b), h('h3', {}, '3. Mueve los datos'), h('p', {}, 'Nadie más debe usar el panel durante el cambio. No cierres esta página.'), mover, avance);
@@ -280,3 +284,4 @@ function verClave() {
     h('h2', {}, 'Copia en este equipo'), h('p', {}, 'Para gastar menos cuota de Firebase, este navegador conserva una copia cifrada con la clave.'), h('button', {class: 'secundario', onclick: async ev => { const b = ev.currentTarget; await borrarCopia(); b.textContent = 'Copia borrada'; }}, 'Borrar la copia de este equipo'));
 }
 ingreso();
+if (recordada()) vista.querySelector('form').requestSubmit();
