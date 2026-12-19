@@ -14,6 +14,8 @@ export const ESTADOS = {
 export const GRADUADO = 9;
 export const SIN_MODALIDAD = 'Todavía no he seleccionado una modalidad';
 export const MODALIDADES = ['Trabajo de Integración Curricular', 'Examen complexivo', 'Ensayo académico', 'Artículo científico', 'Proyecto experimental', 'Participación en congresos', SIN_MODALIDAD];
+// Los únicos procesos abiertos hoy. Los demás se conservan para quien ya se graduó o ya los registró.
+export const MODALIDADES_ACTIVAS = ['Artículo científico', 'Proyecto experimental', 'Examen complexivo'];
 // Nombre usado por versiones anteriores de la encuesta que puedan seguir abiertas o en caché.
 const MODALIDAD_ANTERIOR = {'Artículo académico': 'Artículo científico'};
 // "requisito" distingue los requisitos académicos o administrativos de las circunstancias personales.

@@ -164,6 +164,7 @@ export async function administracion(fs, db, claveTexto) {
     async guardarNovedades(x) {
       await fs.setDoc(boveda(COL.seguimiento, 'novedades'), {...x, cedula: 'novedades', actualizado: ahora()});
     },
+    async guardarFirma(x) { await fs.setDoc(boveda(COL.seguimiento, 'firma'), {...x, cedula: 'firma', actualizado: ahora()}); },
     async guardarDocentes(lista) { await fs.setDoc(boveda(COL.seguimiento, 'docentes'), {cedula: 'docentes', lista, actualizado: ahora()}); },
     // registros: [{cedula, cursos?, matricula?, ies?}]. Solo toca el expediente privado, así que admite lotes grandes.
     async completar(registros, avance = () => {}) {

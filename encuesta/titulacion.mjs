@@ -29,11 +29,26 @@ export function leerMatrizTitulacion(hojas) {
     for (const f of filas) {
       const v = k => limpio(f[c[k]]), nombre = v('APELLIDOS Y NOMBRES'); if (!nombre) continue;
       const d = tipo === 'revision' ? (v('OBSERVACIONES') ? leerObservacion(f[c.OBSERVACIONES]) : {}) : {tutor: v('TUTOR'), tema: limpio(f[c[tema]]).slice(0, 500), ...(tipo === 'articulo' ? {grupo: v('INDIVIDUAL O PAREJA'), calificador: v('ASIGANCION DE DOCENTE CALIFICADOR') || v('ASIGNACION DE DOCENTE CALIFICADOR')} : {})};
-      r.push({doc: normalizarDocumento(f[c.IDENTIFICACION]), nombre, datos: Object.fromEntries(Object.entries(d).filter(([, x]) => x !== ''))});
+      // Con estos datos se puede agregar al panel a quien todavía no está.
+      const fila = tipo === 'temas' || norma(v('RETIRADO')) === 'SI' ? null : {'Cédula': v('IDENTIFICACION'), 'Apellidos y nombres': nombre, Carrera: v('CARRERA'), Sede: v('SEDE'), 'Correo institucional': v('EMAIL INSTITUCIONAL'), 'Teléfono': v('TELF MOVIL'), Nivel: 'En titulación'};
+      if (fila) Object.defineProperty(fila, '__rowNum__', {value: f.__rowNum__});
+      r.push({fila, doc: normalizarDocumento(f[c.IDENTIFICACION]), nombre, datos: Object.fromEntries(Object.entries(d).filter(([, x]) => x !== ''))});
     }
   }
   const periodo = hojas.map(x => x.nombre.match(/\b(20\d\d)-(\d)\b/)).find(Boolean);
   return Object.assign(r, {titulacion: true, periodo: periodo ? `${periodo[1]}-${periodo[2]}` : ''});
+}
+// Filas de quienes constan en la matriz y no en el panel. La carrera toma el nombre que ya se usa: «Gestión» y «GESTION», o con «Tecnología superior en».
+export function porAgregarDe(leidas, existentes, archivo = '') {
+  const simple = t => norma(t).replace(/^TECNOLOGIA SUPERIOR EN /, ''), carreras = new Map();
+  for (const p of Object.values(existentes)) if (p.carrera) carreras.set(simple(p.carrera), p.carrera);
+  const r = new Map();
+  for (const x of leidas) {
+    if (!x.fila || !x.doc || r.has(x.doc) || [x.doc, '0' + x.doc, idDocumento(x.doc)].some(d => Object.hasOwn(existentes, d))) continue;
+    const fila = {...x.fila, Carrera: carreras.get(simple(x.fila.Carrera)) ?? x.fila.Carrera, 'Período académico': leidas.periodo};
+    Object.defineProperty(fila, '__archivo', {value: archivo}); Object.defineProperty(fila, '__rowNum__', {value: x.fila.__rowNum__}); r.set(x.doc, fila);
+  }
+  return [...r.values()];
 }
 // Une por cédula; la hoja de temas no la trae y se une por nombre, solo si hay una única persona con ese nombre.
 const clavePersona = t => norma(t).split(' ').sort().join(' ');

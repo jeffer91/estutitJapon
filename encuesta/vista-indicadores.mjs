@@ -1,9 +1,9 @@
 // Indicadores por apartados, con menú lateral. Recibe los datos ya filtrados y cómo abrir la lista de estudiantes.
 import {h, tabla, selector} from './ui.mjs';
 import * as G from './graficos.mjs?v=14';
-import {REQ} from './indicadores.mjs?v=19';
-import {DOCS} from './titulacion.mjs?v=19';
-import {SITUACION} from './archivos.mjs?v=19';
+import {REQ} from './indicadores.mjs?v=20';
+import {DOCS} from './titulacion.mjs?v=20';
+import {SITUACION} from './archivos.mjs?v=20';
 const C = G.COLOR, entero = n => n == null ? '—' : n.toLocaleString('es-EC');
 const decimal = n => n == null ? '—' : n.toLocaleString('es-EC', {minimumFractionDigits: 1, maximumFractionDigits: 1});
 const pct = (n, t) => t ? Math.round(n / t * 100) : 0;
@@ -29,11 +29,11 @@ export function vistaIndicadores({k, apartado, cambiar, abrir}) {
 
   const sinDato = h('p', {class: 'nota'}, '«Sin dato» significa que no aparece en las matrices de cursos que has subido; pudo aprobarlo en otro período.');
   const contenido = {
-    resumen: () => [kpis(kpi('Estudiantes en titulación', T, 'inscritos en 4.º nivel'), kpi('Listos para titularse', k.listos, `${pct(k.listos, T)} % del total`, {listo: 'si'}), kpi('Con algo pendiente', k.conPendientes, `${pct(k.conPendientes, T)} % del total`, {listo: 'no'}), kpi('Encuestas respondidas', k.respondidas, `${pct(k.respondidas, T)} % del total`, {respondio: 'si'})),
+    resumen: () => [kpis(kpi('Estudiantes en titulación', T, 'en 4.º nivel o en la matriz de titulación'), kpi('Listos para titularse', k.listos, `${pct(k.listos, T)} % del total`, {listo: 'si'}), kpi('Con algo pendiente', k.conPendientes, `${pct(k.conPendientes, T)} % del total`, {listo: 'no'}), kpi('Encuestas respondidas', k.respondidas, `${pct(k.respondidas, T)} % del total`, {respondio: 'si'})),
       h('p', {class: 'nota'}, 'Listo para titularse: malla aprobada, 240 h de prácticas, 96 h de vinculación, inglés B1, los 3 ejes transversales y carpeta entregada.'),
       graficos(G.tarjeta('Cuántos cumplen cada requisito', `Sobre ${entero(T)} estudiantes`, G.barrasH(Object.keys(REQ).map(r => [REQ[r], k.req[r].completo, `${pct(k.req[r].completo, T)} %`]), {max: T || 1}), ['Requisito', 'Cumplen', 'No cumplen'], T ? Object.keys(REQ).map(r => [REQ[r], k.req[r].completo, T - k.req[r].completo]) : []),
         G.tarjeta('Estudiantes por carrera', '', G.barrasH(k.carreras), ['Carrera', est[1]], k.carreras))],
-    carrera: () => [h('section', {class: 'tarjeta'}, h('h3', {}, 'Avance por carrera'), h('p', {class: 'nota'}, `Son ${entero(T)} estudiantes, todos inscritos en 4.º nivel. Cada columna dice cuántos de ellos cumplen el requisito; pulsa una cifra para ver a quienes les falta. «Malla aprobada» significa que ya aprobaron los 4 niveles.`),
+    carrera: () => [h('section', {class: 'tarjeta'}, h('h3', {}, 'Avance por carrera'), h('p', {class: 'nota'}, `Son ${entero(T)} estudiantes, inscritos en 4.º nivel o registrados en la matriz de titulación. Cada columna dice cuántos de ellos cumplen el requisito; pulsa una cifra para ver a quienes les falta. «Malla aprobada» significa que ya aprobaron los 4 niveles.`),
       T ? tabla(['Carrera', 'Estudiantes', ...Object.values(REQ), 'Listos'], k.porCarrera.map(c => [h('b', {}, c.carrera), h('button', {type: 'button', class: 'enlace', onclick: () => abrir({carrera: c.carrera})}, entero(c.total)),
         ...Object.keys(REQ).map(r => h('button', {type: 'button', class: 'celda', title: `Ver a los ${c.total - c[r].completo} que no cumplen`, disabled: c.total === c[r].completo, onclick: () => abrir({carrera: c.carrera, [r]: 'no'})}, h('span', {}, h('b', {}, entero(c[r].completo)), ` · ${pct(c[r].completo, c.total)} %`), h('span', {class: 'f-pista', 'aria-hidden': 'true'}, h('i', {style: `width:${pct(c[r].completo, c.total)}%;background:${C.principal}`})))),
         c.listos ? h('button', {type: 'button', class: 'enlace', onclick: () => abrir({carrera: c.carrera, listo: 'si'})}, entero(c.listos)) : '0'])) : h('p', {class: 'vacio'}, 'Sin datos todavía'))],

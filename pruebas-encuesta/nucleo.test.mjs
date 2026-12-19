@@ -10,7 +10,8 @@ import {HOJAS, libro, plantilla} from '../encuesta/exportar.mjs';
 import * as K from '../encuesta/catalogo.mjs';
 import {clasificarCurso, esMatriz, leerMatriz, sumar} from '../encuesta/matriz.mjs';
 import {tipoArchivo, leerMatriculas, matriculasDe, leerIes, leerDocentes} from '../encuesta/archivos.mjs';
-import {leerObservacion, leerMatrizTitulacion, revisionesDe} from '../encuesta/titulacion.mjs';
+import {leerObservacion, leerMatrizTitulacion, revisionesDe, porAgregarDe} from '../encuesta/titulacion.mjs';
+import {loQueFalta, textoPendientes, componer, proximoLunes} from '../encuesta/mensaje.mjs';
 import {fusionar, cuerpo, puedeSerExtranjero} from '../encuesta/novedades.mjs';
 import {createRequire} from 'node:module';
 const XLSX = createRequire(import.meta.url)('../encuesta/vendor/xlsx.full.min.js');
@@ -151,6 +152,21 @@ test('matriz manual de titulación: documentos, montos, temas por nombre', () =>
   const {por} = revisionesDe(m, {'0102030400': {apellidos: 'PAZ LEON', nombres: 'ANA'}}); assert.deepEqual([Object.keys(por), por['0102030400'].tutor, por['0102030400'].faltan], [['0102030400'], 'T', ['idiomas']]);
   const u = unir({perfiles: {a: {...P('a', 'X'), revision: por['0102030400'], cursos: {b1: {e: 'aprobado', f: '2026-01-01'}}}, b: P('b', 'X')}, respuestas: {}, seguimiento: {}});
   for (const f of ['revisado', 'uno', 'tramite', 'idiomas']) assert.deepEqual(filtrar(u, {documento: f}).map(x => x.cedula), ['a']); assert.equal(filtrar(u, {documento: 'libro'}).length, 0); assert.equal(calcular(u).docs.tramite, 1);
+});
+test('correo personalizado: solo lo que consta, sin montos ni huecos', () => {
+  const e = x => unir({perfiles: {a: {...P('a', 'X'), ...x}}, respuestas: {}, seguimiento: {}})[0], ap = {e: 'aprobado', f: '2026-01-01'};
+  assert.deepEqual(loQueFalta(e({})), []); assert.match(textoPendientes([]), /necesito tu respuesta/);
+  assert.deepEqual(loQueFalta(e({horasPracticas: '120', cursos: {a1: ap, coaching: ap}, nivelesAprobados: 'I, II, III'})), ['Completar la malla: nivel IV', 'Prácticas preprofesionales: te constan 120 de 240 horas', 'Aprobar inglés B1 (te consta hasta A1)', 'Ejes transversales: aún no consta aprobado Neuroliderazgo y Neurooratoria']);
+  const x = loQueFalta(e({horasPracticas: '240', cursos: {b1: ap}, revision: {faltan: ['practicas', 'idiomas', 'adeudar', 'ejes'], materias: false, deuda: true, nota: 'DEUDA'}}));
+  assert.equal(x.length, 4); assert.match(x[0], /ya constan completas/); assert.match(x[1], /B1 ya consta/); assert.ok(!/\bdeuda\b/i.test(x.join()));
+  assert.equal(componer('Hola, {nombre}:\n\n{pendientes}\n\n{yo} $& {otro}', {nombre: '', pendientes: '', yo: '$1'}), 'Hola:\n\n$1 $& {otro}');
+  assert.deepEqual(['2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22'].map(proximoLunes), ['lunes 21 de diciembre', 'lunes 21 de diciembre', 'lunes 21 de diciembre', 'lunes 28 de diciembre']);
+});
+test('matriz manual: agrega a quien falta con la carrera ya usada', () => {
+  const b = {'APELLIDOS Y NOMBRES:': 'PAZ LEON ANA', CURSO: 'X', 'OBSERVACIONES ': 'FALTA', SEDE: 'QUITO', CARRERA: 'TECNOLOGÍA SUPERIOR EN GESTIÓN', 'EMAIL INSTITUCIONAL': 'a@itsjapon.edu.ec', 'TELF. MOVIL': '0990000000'};
+  const m = leerMatrizTitulacion([{nombre: 'E 2026-1', filas: [{...b, IDENTIFICACION: '102030400'}, {...b, IDENTIFICACION: '1710034065'}, {...b, IDENTIFICACION: '1710034065'}]}]), f = porAgregarDe(m, {'0102030400': {carrera: 'GESTION'}});
+  assert.equal(f.length, 1); const v = validarImportacion(f, {}, {exigirNivel: true}).filas[0];
+  assert.deepEqual([v.tipo, v.registro.nivel, v.registro.carrera, v.registro.apellidos, v.registro.nombres, v.registro.periodo], ['nuevo', 'En titulación', 'GESTION', 'PAZ LEON', 'ANA', '2026-1']);
 });
 test('exportación: todas las hojas y ceros iniciales', () => {
   const d = D;

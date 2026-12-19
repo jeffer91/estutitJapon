@@ -13,6 +13,9 @@ const limpio = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 
 // Solo los estudiantes de este nivel están en titulación. Las filas sin nivel se aceptan.
 export const NIVEL_TITULACION = 'Nivel 4';
+// Quien consta en la matriz de titulación pero no figura en 4.º en los reportes: cuenta igual, sin atribuirle un nivel.
+export const NIVEL_LISTA = 'En titulación';
+export const cuenta = nivel => nivel === NIVEL_TITULACION || nivel === NIVEL_LISTA;
 const ROMANOS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 // Nombres del reporte institucional y los que usa el panel.
 export function modalidadDelReporte(t) {
@@ -69,7 +72,7 @@ export function validarImportacion(filas, existentes = {}, {periodo = '', exigir
     if (!r.cedula && sub.length) { subniveles = sub; continue; }
     if (Object.values(r).every(v => !v)) continue;
     if (subniveles) r.nivelesAprobados = subniveles.filter(([k]) => norma(f[k]) === 'si').map(([, n]) => n).join(', ') || 'Ninguno';
-    r.nivel = nivelLegible(r.nivel);
+    r.nivel = r.nivel === NIVEL_LISTA ? r.nivel : nivelLegible(r.nivel);
     for (const k of ['horasPracticas', 'horasVinculacion']) if (r[k]) {
       const n = Number(r[k].replace(',', '.'));
       if (n >= 0 && n < 10000) r[k] = String(n); else { avisos.push('Horas no válidas, se omiten: ' + r[k]); r[k] = ''; }
@@ -90,7 +93,7 @@ export function validarImportacion(filas, existentes = {}, {periodo = '', exigir
     for (const k of ['correoInstitucional', 'correoPersonal']) if (r[k] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r[k])) { avisos.push('Correo no válido, se omite: ' + r[k]); r[k] = ''; }
     if (exigirNivel && !r.nivel && !existentes[r.cedula]?.nivel) errores.push('Falta el nivel');
     let tipo = 'nuevo', original = null;
-    if (r.nivel && r.nivel !== NIVEL_TITULACION) { tipo = 'omitido'; errores.length = avisos.length = 0; avisos.push(`No está en titulación (${r.nivel})`); }
+    if (r.nivel && !cuenta(r.nivel)) { tipo = 'omitido'; errores.length = avisos.length = 0; avisos.push(`No está en titulación (${r.nivel})`); }
     else if (errores.length) tipo = 'error';
     else if (vistos.has(r.cedula)) {
       tipo = 'duplicado'; original = vistos.get(r.cedula); const o = original.registro, donde = `${original.archivo ? original.archivo + ', ' : ''}fila ${original.fila}`;

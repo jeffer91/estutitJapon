@@ -1,7 +1,7 @@
 import {ESTADOS, RECUPERACION, ASPECTOS, REQUISITOS} from './catalogo.mjs';
-import {calcular, fechaLocal, REQ} from './indicadores.mjs?v=19';
-import {DOCS} from './titulacion.mjs?v=19';
-import {SITUACION} from './archivos.mjs?v=19';
+import {calcular, fechaLocal, REQ} from './indicadores.mjs?v=20';
+import {DOCS} from './titulacion.mjs?v=20';
+import {SITUACION} from './archivos.mjs?v=20';
 import {CURSOS, ESTADO_CURSO} from './matriz.mjs?v=17';
 import {CAMPOS} from './validar-importacion.mjs';
 const siNo = x => !x ? '' : x.completa ? 'Sí' : 'No';

@@ -1,4 +1,4 @@
-import * as K from './catalogo.mjs?v=13';
+import * as K from './catalogo.mjs?v=20';
 import {WHATSAPP_TITULACION, VERSION_CONSENTIMIENTO} from './config.js';
 import {h, selector, campo, aviso, ocupado, enlaceWhatsApp} from './ui.mjs';
 const vista = document.getElementById('vista'), wa = document.getElementById('whatsapp');
@@ -61,7 +61,7 @@ function encuesta() {
       otro.hidden = !cajas.find(c => c.value === K.OTRO).checked;
     };
     detalle.replaceChildren(...[
-      campo('Modalidad de titulación', selector({name: 'modalidad'}, K.MODALIDADES.map(m => [m, m]))),
+      campo('Modalidad de titulación', selector({name: 'modalidad'}, (Number(estado.value) === K.GRADUADO ? K.MODALIDADES : [...K.MODALIDADES_ACTIVAS, K.SIN_MODALIDAD]).map(m => [m, m]))),
       ...p.fechas.map(f => fecha(f, n, (f.startsWith('fechaDefensa') || f.startsWith('fechaIncorporacion')) && n < 8)),
       p.notificado && h('fieldset', {class: 'opciones'}, h('legend', {}, n === 4 ? '¿Ya te notificaron por correo la fecha de examen o defensa?' : '¿Ya te notificaron por correo la fecha de incorporación?'), ['Sí', 'No'].map(t => h('label', {class: 'marca'}, h('input', {type: 'radio', name: 'notificado', value: t, onchange: () => { correo.replaceChildren(...(t === 'Sí' ? [fecha('fechaNotificacion*', n), fecha(n === 4 ? 'fechaDefensa' : 'fechaIncorporacion', n, true)] : [])); dias(); }}), h('span', {}, t)))),
       p.notificado && correo,
