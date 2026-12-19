@@ -3,13 +3,13 @@ import {h, selector, campo, tabla, aviso, ocupado, telefonoWhatsApp, enlaceWhats
 import {unir, filtrar, calcular, fechaLocal} from './indicadores.mjs?v=10';
 import * as G from './graficos.mjs';
 import {PERIODO_ACTUAL} from './config.js';
-import {validarImportacion, filaEncabezado, CAMPOS} from './validar-importacion.mjs?v=10';
+import {validarImportacion, filaEncabezado, CAMPOS, NIVEL_TITULACION} from './validar-importacion.mjs?v=11';
 import {HOJAS, libro, plantilla} from './exportar.mjs?v=10';
 import {generarClave, huellaDeClave, claveConFormato} from './cripto.mjs';
 import {bloqueReglas} from './reglas.mjs';
 import {leerCopia, guardarCopia, borrarCopia} from './cache.mjs';
 const vista = document.getElementById('vista'), sesion = document.getElementById('sesion');
-const firebase = () => Promise.all([import('./firebase.mjs'), import('./datos.mjs')]).then(([f, d]) => ({...f, ...d}));
+const firebase = () => Promise.all([import('./firebase.mjs'), import('./datos.mjs?v=11')]).then(([f, d]) => ({...f, ...d}));
 let api = null, clave = '', datos = null, lista = [], filtros = {}, seccion = 'indicadores', error = e => e.message, reposo;
 const REGLAS_URL = 'https://console.firebase.google.com/project/japon-49890/firestore/rules';
 const MINUTOS = 20;
@@ -54,13 +54,15 @@ async function abrir(a, c) {
   if (location.hash === '#importar') seccion = 'importar';
   await traer(); if (api) marco();
 }
+// El panel solo toma en cuenta a quienes están en titulación.
+const enTitulacion = () => unir(datos).filter(e => e.nivel === NIVEL_TITULACION);
 async function traer() {
   const a = api;
   const base = await a.sincronizar(datos);
   const buzon = await a.recogerBuzon(base);
   const nuevos = buzon.recibidas ? await a.sincronizar(base) : base;
   if (api !== a) return buzon; // la sesión se cerró mientras tanto
-  datos = nuevos; lista = unir(datos); guardarCopia(clave, datos);
+  datos = nuevos; lista = enTitulacion(); guardarCopia(clave, datos);
   return buzon;
 }
 async function actualizar(boton) {
@@ -105,14 +107,33 @@ function configurar() {
 const SECCIONES = {indicadores: ['Indicadores', verIndicadores], estudiantes: ['Estudiantes', verEstudiantes], correos: ['Correos', verCorreos], importar: ['Importar', verImportar], exportar: ['Exportar', verExportar], clave: ['Clave', verClave]};
 function marco() {
   vista.replaceChildren(h('h1', {}, 'Administración de titulación'), h('nav', {'aria-label': 'Secciones'}, Object.entries(SECCIONES).map(([k, [t]]) => h('button', {'data-s': k, onclick: () => { seccion = k; aviso(document.getElementById('general')); mostrar(); }}, t))),
-    h('p', {id: 'general', hidden: true, role: 'status'}), h('div', {id: 'filtros'}), h('div', {id: 'contenido'}));
+    h('p', {id: 'general', hidden: true, role: 'status'}), h('div', {id: 'ajenos'}), h('div', {id: 'filtros'}), h('div', {id: 'contenido'}));
   mostrar();
 }
 function mostrar() {
   vista.querySelectorAll('nav button').forEach(b => { if (b.dataset.s === seccion) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  avisoAjenos();
   const usa = ['indicadores', 'estudiantes', 'correos', 'exportar'].includes(seccion) && lista.length;
   document.getElementById('filtros').replaceChildren(...(usa ? [barraFiltros()] : []));
   contenido();
+}
+function confirmarQuitar(cedulas, quienes) {
+  const usados = cedulas.filter(c => datos.seguimiento[c] || Object.values(datos.respuestas).some(r => r.cedula === c)).length;
+  return confirm(`Se quitarán definitivamente ${entero(cedulas.length)} estudiantes ${quienes}.${usados ? ` ${entero(usados)} ya tienen respuestas o seguimiento, que también se borrarán.` : ''} No se puede deshacer. ¿Continuar?`);
+}
+// Fichas guardadas que no cuentan en el panel: de otros niveles, o cargadas antes de que se guardara el nivel.
+function avisoAjenos() {
+  const p = Object.values(datos.perfiles), otros = p.filter(x => x.nivel && x.nivel !== NIVEL_TITULACION).map(x => x.cedula), sin = p.filter(x => !x.nivel).map(x => x.cedula), msg = aviso0(), prog = h('progress', {hidden: true});
+  const boton = (texto, lista, quienes, clase) => { const b = h('button', {class: clase}, texto); b.onclick = () => ocupado(b, msg, async () => {
+    if (!confirmarQuitar(lista, quienes)) return;
+    prog.hidden = false; prog.max = lista.length; prog.value = 0;
+    try { await api.quitar(lista, datos, k => { prog.value = k; contarReposo(); }); } finally { prog.hidden = true; await traer().catch(() => {}); }
+    mostrar(); aviso(document.getElementById('general'), `${entero(lista.length)} estudiantes quitados.`);
+  }, e => error(e)); return b; };
+  document.getElementById('ajenos').replaceChildren(...(otros.length + sin.length ? [h('section', {class: 'panel ajenos'}, h('h2', {}, lista.length ? `El panel cuenta solo a los ${entero(lista.length)} estudiantes de nivel 4` : 'Todavía no hay estudiantes de nivel 4'),
+    otros.length > 0 && h('p', {}, `Hay ${entero(otros.length)} guardados de otros niveles. No se cuentan y puedes quitarlos.`),
+    sin.length > 0 && h('p', {}, `Hay ${entero(sin.length)} guardados sin nivel, porque se cargaron antes de que el panel lo leyera. Sube otra vez sus Excel en «Importar»: los de nivel 4 aparecerán y los demás se quitarán.`),
+    msg, h('div', {class: 'acciones'}, sin.length > 0 && seccion !== 'importar' && h('button', {onclick: () => { seccion = 'importar'; mostrar(); }}, 'Ir a Importar'), otros.length > 0 && boton(`Quitar ${entero(otros.length)} de otros niveles`, otros, 'de otros niveles', 'secundario'), sin.length > 0 && boton(`Quitar ${entero(sin.length)} sin nivel`, sin, 'sin nivel registrado; algunos podrían ser de nivel 4', 'secundario'), prog))] : []));
 }
 const contenido = () => document.getElementById('contenido').replaceChildren(...[SECCIONES[seccion][1](filtrar(lista, filtros))].flat());
 const vacio = () => h('section', {class: 'panel'}, h('h2', {}, 'Todavía no hay estudiantes'), h('p', {}, 'Importa el Excel o CSV con la base de estudiantes para empezar.'), h('button', {onclick: () => { seccion = 'importar'; mostrar(); }}, 'Importar estudiantes'));
@@ -247,7 +268,7 @@ function ficha(cedula) {
     if (c.nota.value.trim()) detalle.unshift(c.nota.value.trim());
     if (!detalle.length) throw new Error('No hay cambios que guardar.');
     datos.seguimiento[cedula] = await api.guardarSeguimiento(cedula, cambios, detalle.join(' · '));
-    lista = unir(datos); guardarCopia(clave, datos); d.close(); mostrar(); aviso(document.getElementById('general'), `Seguimiento de ${e.nombre} guardado.`);
+    lista = enTitulacion(); guardarCopia(clave, datos); d.close(); mostrar(); aviso(document.getElementById('general'), `Seguimiento de ${e.nombre} guardado.`);
   }
   d.onclose = () => d.remove(); document.body.append(d); d.showModal();
   api.historial(cedula).then(x => hist.replaceChildren(x.length ? tabla(['Fecha', 'Gestión', 'Responsable'], x.map(y => [new Date(y.fecha).toLocaleString('es-EC', {timeZone: 'America/Guayaquil', dateStyle: 'short', timeStyle: 'short'}), y.detalle, y.responsable])) : h('p', {class: 'nota'}, 'Sin gestiones registradas.')), x => hist.replaceChildren(h('p', {class: 'aviso error'}, error(x))));
@@ -287,7 +308,7 @@ function verCorreos(l) {
     const x = sel(); let n = 0;
     try {
       for (const e of x) { datos.seguimiento[e.cedula] = await api.guardarSeguimiento(e.cedula, {invitado: hoy, ultimoContacto: hoy}, correo.grupo === 'nuevos' ? 'Se envió por correo la invitación a la encuesta' : 'Se envió por correo un recordatorio de la encuesta'); n++; contarReposo(); }
-    } catch (e) { throw new Error(`${error(e)} Se marcaron ${n} de ${x.length}.`); } finally { lista = unir(datos); guardarCopia(clave, datos); }
+    } catch (e) { throw new Error(`${error(e)} Se marcaron ${n} de ${x.length}.`); } finally { lista = enTitulacion(); guardarCopia(clave, datos); }
     mostrar(); aviso(document.getElementById('general'), `${n} marcados como enviados. ${grupos[correo.grupo].length > n ? 'Ya puedes abrir el siguiente grupo.' : 'No quedan más en este grupo.'}`);
   }, e => e.message).then(rotulos);
   rotulos();
@@ -307,57 +328,74 @@ function verCorreos(l) {
 
 // ---------- Importar ----------
 export async function leerArchivo(f) {
-  if (!/\.(xlsx|csv)$/i.test(f.name)) throw new Error('Usa un archivo .xlsx o .csv.');
-  if (f.size > 15e6) throw new Error('El archivo supera 15 MB.');
+  if (!/\.(xlsx?|csv)$/i.test(f.name)) throw new Error('Usa un archivo .xlsx, .xls o .csv');
+  if (f.size > 15e6) throw new Error('Supera 15 MB');
   const b = await f.arrayBuffer(); let w;
   if (/\.csv$/i.test(f.name)) { let t; try { t = new TextDecoder('utf-8', {fatal: true}).decode(b); } catch { t = new TextDecoder('windows-1252').decode(b); } w = XLSX.read(t, {type: 'string', raw: true}); }
-  else w = XLSX.read(b, {type: 'array'});
+  else try { w = XLSX.read(b, {type: 'array'}); } catch { throw new Error('El archivo está dañado o no es un Excel'); }
   const hoja = w.Sheets[w.SheetNames[0]], inicio = filaEncabezado(XLSX.utils.sheet_to_json(hoja, {header: 1, defval: '', raw: false, blankrows: true}));
   return XLSX.utils.sheet_to_json(hoja, {defval: '', raw: false, range: inicio}).map(x => Object.defineProperty(x, '__archivo', {value: f.name}));
 }
+let archivos = []; // {nombre, clave, filas, error}: se conservan al cambiar de sección
 function verImportar() {
-  const msg = aviso0(), res = h('div', {class: 'detalle'}), archivo = h('input', {type: 'file', accept: '.xlsx,.csv', multiple: true});
-  const periodo = h('input', {value: PERIODO_ACTUAL, maxlength: 80, onchange: () => archivo.files.length && archivo.onchange()});
-  archivo.onchange = () => archivo.files.length && ocupado(archivo, msg, async () => {
-    res.replaceChildren();
-    const varios = archivo.files.length > 1, filas = [];
-    for (const f of archivo.files) {
-      const x = await leerArchivo(f), {faltan} = validarImportacion(x);
-      if (faltan.length) throw new Error(`${f.name}: faltan columnas obligatorias: ${faltan.join(', ')}. Descarga la plantilla para ver el formato.`);
-      filas.push(...x);
+  const msg = aviso0(), res = h('div', {class: 'detalle'}), listado = h('div', {class: 'detalle'}), archivo = h('input', {type: 'file', accept: '.xlsx,.xls,.csv', multiple: true, class: 'oculto', id: 'archivos'});
+  const periodo = h('input', {value: PERIODO_ACTUAL, maxlength: 80, onchange: () => vistaPrevia()});
+  let trabajando = false;
+  const zona = h('label', {class: 'soltar', for: 'archivos'}, h('b', {}, 'Elige uno o varios Excel'), h('span', {}, 'o arrástralos aquí. Puedes seguir agregando: los anteriores se conservan.'));
+  const agregar = nuevos => trabajando || ocupado(archivo, msg, async () => {
+    for (const f of nuevos) {
+      const clave = [f.name, f.size, f.lastModified].join('|');
+      if (archivos.some(a => a.clave === clave)) continue;
+      const a = {nombre: f.name, clave, filas: [], error: ''}; archivos.push(a);
+      try {
+        a.filas = await leerArchivo(f);
+        const {faltan, filas} = validarImportacion(a.filas);
+        if (faltan.length) throw new Error(`Faltan columnas: ${faltan.join(', ')}`);
+        if (!filas.length) throw new Error('No tiene filas con datos');
+      } catch (e) { a.filas = []; a.error = e.message || 'No se pudo leer el archivo'; }
     }
-    const v = validarImportacion(filas, datos.perfiles, {periodo: periodo.value});
-    if (v.faltan.length) throw new Error('Faltan columnas obligatorias: ' + v.faltan.join(', ') + '. Descarga la plantilla para ver el formato.');
-    if (!v.filas.length) throw new Error('El archivo no tiene filas con datos.');
+    vistaPrevia();
+  });
+  archivo.onchange = () => { const f = [...archivo.files]; archivo.value = ''; if (f.length) agregar(f); };
+  for (const t of ['dragover', 'dragleave', 'drop']) zona.addEventListener(t, ev => { ev.preventDefault(); zona.classList.toggle('encima', t === 'dragover'); if (t === 'drop') agregar([...ev.dataTransfer.files]); });
+  function vistaPrevia() {
+    res.replaceChildren(); listado.replaceChildren();
+    if (!archivos.length) return;
+    const filas = archivos.flatMap(a => a.filas), varios = archivos.length > 1;
+    const v = filas.length ? validarImportacion(filas, datos.perfiles, {periodo: periodo.value, exigirNivel: true}) : {filas: []};
+    const de = (a, f) => validarImportacion(a.filas, {}, {exigirNivel: true}).filas.filter(f).length;
+    listado.replaceChildren(h('h3', {}, varios ? `${archivos.length} archivos` : '1 archivo'), tabla(['Archivo', 'De nivel 4', 'Otros niveles', 'Resultado', ''], archivos.map(a => [h('span', {class: 'nombre-archivo'}, a.nombre), a.error ? '' : entero(de(a, x => x.registro.nivel === NIVEL_TITULACION)), a.error ? '' : entero(de(a, x => x.tipo === 'omitido')),
+      a.error ? h('span', {class: 'etiqueta error'}, 'No se usará. ' + a.error) : h('span', {class: 'cumple'}, '✓ Leído'), h('button', {type: 'button', class: 'enlace', 'aria-label': 'Quitar ' + a.nombre, onclick: () => { if (trabajando) return; archivos = archivos.filter(x => x !== a); vistaPrevia(); }}, 'Quitar')])));
+    if (!v.filas.length) return;
     const n = t => v.filas.filter(x => x.tipo === t).length, T = {nuevo: 'Nuevo', actualiza: 'Actualiza', igual: 'Sin cambios', duplicado: 'Duplicado', omitido: 'Otro nivel, no se carga', error: 'Error'};
-    const act = h('input', {type: 'checkbox', checked: true}), boton = h('button', {}), prog = h('progress', {hidden: true});
-    // Quienes ya estaban en el panel y, según este archivo, no son del nivel de titulación.
-    const sobran = [...new Set(v.filas.filter(x => x.tipo === 'omitido' && datos.perfiles[x.registro.cedula]).map(x => x.registro.cedula))], quitar = h('input', {type: 'checkbox', checked: true});
-    const salen = () => quitar.checked ? sobran : [];
-    const elegidos = () => v.filas.filter(x => x.tipo === 'nuevo' || (x.tipo === 'actualiza' && act.checked)).map(x => x.registro);
-    const rotulo = () => { const k = elegidos().length, s = salen().length; boton.textContent = k && s ? `Guardar ${entero(k)} y quitar ${entero(s)}` : k ? `Guardar ${entero(k)} estudiantes` : s ? `Quitar ${entero(s)} estudiantes` : 'No hay nada que guardar'; boton.disabled = !k && !s; };
-    act.onchange = quitar.onchange = rotulo; rotulo();
+    const boton = h('button', {}), prog = h('progress', {hidden: true});
+    // Quien aparece en nivel 4 en algún archivo se queda, aunque en otro figure con un nivel distinto.
+    const deNivel = new Set(v.filas.filter(x => x.registro.nivel === NIVEL_TITULACION).map(x => x.registro.cedula));
+    const sobran = [...new Set(v.filas.filter(x => x.tipo === 'omitido' && datos.perfiles[x.registro.cedula]).map(x => x.registro.cedula))].filter(c => !deNivel.has(c)), quitar = h('input', {type: 'checkbox', checked: true});
+    const x = v.filas.filter(x => x.tipo === 'nuevo' || x.tipo === 'actualiza').map(x => x.registro), salen = () => quitar.checked ? sobran : [];
+    const rotulo = () => { const k = x.length, q = salen().length; boton.textContent = k && q ? `Guardar ${entero(k)} y quitar ${entero(q)}` : k ? `Guardar ${entero(k)} estudiantes` : q ? `Quitar ${entero(q)} estudiantes` : 'No hay nada que guardar'; boton.disabled = !k && !q; };
+    quitar.onchange = rotulo; rotulo();
     boton.onclick = () => ocupado(boton, msg, async () => {
-      const x = elegidos(), fuera = salen(); let hechos = 0, quitados = 0;
-      if (fuera.length) {
-        const usados = fuera.filter(c => datos.seguimiento[c] || Object.values(datos.respuestas).some(r => r.cedula === c)).length;
-        if (!confirm(`Se quitarán definitivamente ${fuera.length} estudiantes de otros niveles.${usados ? ` ${usados} ya tienen respuestas o seguimiento, que también se borrarán.` : ''} No se puede deshacer. ¿Continuar?`)) return;
-      }
-      prog.hidden = false; prog.max = x.length + fuera.length; prog.value = 0; archivo.disabled = true;
+      const fuera = salen(); let hechos = 0, quitados = 0;
+      if (fuera.length && !confirmarQuitar(fuera, 'de otros niveles')) return;
+      prog.hidden = false; prog.max = x.length + fuera.length; prog.value = 0; trabajando = archivo.disabled = true;
       try {
         await api.importar(x, k => { hechos = k; prog.value = k; contarReposo(); });
-        for (const c of fuera) { await api.eliminar(c, datos); prog.value = x.length + ++quitados; contarReposo(); }
-      } catch (e) { throw new Error(`${error(e)} Se guardaron ${hechos} de ${x.length}${fuera.length ? ` y se quitaron ${quitados} de ${fuera.length}` : ''}. Vuelve a cargar el mismo archivo para continuar.`); } finally { prog.hidden = true; archivo.disabled = false; await traer().catch(() => {}); }
+        await api.quitar(fuera, datos, k => { quitados = k; prog.value = x.length + k; contarReposo(); });
+        archivos = [];
+      } catch (e) { throw new Error(`${error(e)} Se guardaron ${hechos} de ${x.length}${fuera.length ? ` y se quitaron ${quitados} de ${fuera.length}` : ''}. Pulsa otra vez el botón para continuar.`); } finally { prog.hidden = true; trabajando = archivo.disabled = false; await traer().catch(() => {}); if (archivos.length) queueMicrotask(vistaPrevia); }
       mostrar(); aviso(document.getElementById('general'), [x.length && `${entero(x.length)} estudiantes guardados en Firebase.`, fuera.length && `${entero(fuera.length)} de otros niveles quitados.`].filter(Boolean).join(' '));
-    });
-    const orden = {error: 0, duplicado: 1, actualiza: 2, nuevo: 3, igual: 4, omitido: 5}, muestra = [...v.filas].sort((a, b) => orden[a.tipo] - orden[b.tipo]);
+    }, e => error(e)).then(() => { if (!trabajando && boton.isConnected) rotulo(); });
+    const orden = {error: 0, duplicado: 1, actualiza: 2, nuevo: 3, igual: 4, omitido: 5}, muestra = v.filas.filter(x => x.tipo !== 'omitido').sort((a, b) => orden[a.tipo] - orden[b.tipo]);
     res.replaceChildren(...[h('h3', {}, 'Vista previa'), h('ul', {class: 'resumen'}, Object.entries(T).map(([k, t]) => h('li', {class: k}, h('b', {}, entero(n(k))), t))),
-      h('p', {}, 'Por carrera: ' + [...v.filas.filter(x => x.registro.carrera && x.tipo !== 'omitido').reduce((m, x) => m.set(x.registro.carrera, (m.get(x.registro.carrera) || 0) + 1), new Map())].map(([c, k]) => `${c} (${entero(k)})`).join(', ')), elegidos().length > 9000 && h('p', {class: 'aviso'}, 'Firebase gratuito admite 20 000 escrituras diarias y cada estudiante usa unas dos. Si se alcanza el límite, carga el mismo archivo al día siguiente para continuar.'),
-      n('actualiza') > 0 && h('label', {class: 'marca'}, act, h('span', {}, 'Actualizar los estudiantes que ya existen')), sobran.length > 0 && h('label', {class: 'marca'}, quitar, h('span', {}, `Quitar del panel a ${entero(sobran.length)} estudiantes que no son de nivel 4`)), h('div', {class: 'acciones'}, boton, prog),
-      tabla(['Fila', 'Resultado', 'Cédula', 'Nombres', 'Apellidos', 'Carrera', 'Nivel', 'Período', 'Observación'], muestra.slice(0, 100).map(x => [varios ? `${x.archivo} · ${x.fila}` : x.fila, h('span', {class: 'etiqueta ' + x.tipo}, T[x.tipo]), x.registro.cedula, x.registro.nombres, x.registro.apellidos, x.registro.carrera, x.registro.nivel, x.registro.periodo, [...x.errores, ...x.avisos].join('. ')])), muestra.length > 100 && h('p', {class: 'nota'}, `Se muestran 100 de ${entero(muestra.length)} filas, primero las que tienen problemas.`)].filter(Boolean));
-  }, e => error(e));
-  return h('section', {class: 'panel'}, h('h2', {}, 'Importar estudiantes'), h('p', {}, 'Obligatorios: ' + CAMPOS.filter(c => c.obligatorio).map(c => c.nombre).join(', ') + '. También se acepta el reporte «Alumnos que culminaron malla» sin modificarlo: solo se cargan los estudiantes de nivel 4, que son los que están en titulación. Puedes elegir varios archivos, por ejemplo uno por carrera. Nada se guarda hasta que confirmes.'),
-    h('div', {class: 'acciones'}, h('button', {class: 'secundario', onclick: () => XLSX.writeFile(plantilla(XLSX), 'plantilla-estudiantes.xlsx')}, 'Descargar plantilla Excel'), h('a', {class: 'boton secundario', href: 'plantilla-estudiantes.csv', download: true}, 'Plantilla CSV')), campo('Período académico', periodo, 'Se aplica a los estudiantes cuyo archivo no trae período.'), campo('Archivos Excel (.xlsx) o CSV', archivo), msg, res);
+      deNivel.size > 0 && h('p', {}, 'Nivel 4 por carrera: ' + [...v.filas.filter(x => x.registro.carrera && x.registro.nivel === NIVEL_TITULACION && x.tipo !== 'duplicado').reduce((m, x) => m.set(x.registro.carrera, (m.get(x.registro.carrera) || 0) + 1), new Map())].map(([c, k]) => `${c} (${entero(k)})`).join(', ')), x.length > 9000 && h('p', {class: 'aviso'}, 'Firebase gratuito admite 20 000 escrituras diarias y cada estudiante usa unas dos. Si se alcanza el límite, carga los mismos archivos al día siguiente para continuar.'),
+      sobran.length > 0 && h('label', {class: 'marca'}, quitar, h('span', {}, `Quitar del panel a ${entero(sobran.length)} estudiantes que no son de nivel 4`)), h('div', {class: 'acciones'}, boton, prog),
+      muestra.length > 0 && tabla(['Fila', 'Resultado', 'Cédula', 'Nombres', 'Apellidos', 'Carrera', 'Nivel', 'Período', 'Observación'], muestra.slice(0, 100).map(x => [varios ? h('span', {class: 'nombre-archivo'}, `${x.archivo} · ${x.fila}`) : x.fila, h('span', {class: 'etiqueta ' + x.tipo}, T[x.tipo]), x.registro.cedula, x.registro.nombres, x.registro.apellidos, x.registro.carrera, x.registro.nivel, x.registro.periodo, [...x.errores, ...x.avisos].join('. ')])), muestra.length > 100 && h('p', {class: 'nota'}, `Se muestran 100 de ${entero(muestra.length)} filas, primero las que tienen problemas.`)].filter(Boolean));
+  }
+  vistaPrevia();
+  return h('section', {class: 'panel'}, h('h2', {}, 'Importar estudiantes'), h('p', {}, 'Sube el reporte «Alumnos que culminaron malla» sin modificarlo. Solo se cargan los estudiantes de nivel 4, que son los que están en titulación. Nada se guarda hasta que confirmes.'),
+    campo('Período académico', periodo, 'Se aplica a los estudiantes cuyo archivo no trae período.'), h('div', {}, archivo, zona), msg, listado, res,
+    h('details', {}, h('summary', {}, 'No tengo el reporte: usar una plantilla'), h('p', {}, 'Obligatorios: ' + CAMPOS.filter(c => c.obligatorio).map(c => c.nombre).join(', ') + ' y Nivel.'), h('div', {class: 'acciones'}, h('button', {type: 'button', class: 'secundario', onclick: () => XLSX.writeFile(plantilla(XLSX), 'plantilla-estudiantes.xlsx')}, 'Descargar plantilla Excel'), h('a', {class: 'boton secundario', href: 'plantilla-estudiantes.csv', download: true}, 'Plantilla CSV'))));
 }
 
 // ---------- Exportar ----------

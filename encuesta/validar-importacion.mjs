@@ -49,7 +49,7 @@ export function filaEncabezado(matriz) {
 
 // filas: objetos por encabezado. existentes: {cedula: ficha}. Clasifica cada fila sin escribir nada.
 // opciones.periodo se aplica a las filas que no traen período.
-export function validarImportacion(filas, existentes = {}, {periodo = ''} = {}) {
+export function validarImportacion(filas, existentes = {}, {periodo = '', exigirNivel = false} = {}) {
   const encabezados = [...new Set(filas.flatMap(f => Object.keys(f)))], columna = {};
   for (const c of CAMPOS) columna[c.id] = encabezados.find(h => [norma(c.nombre), ...c.alias].includes(norma(h)));
   const busca = (...n) => encabezados.find(h => n.includes(norma(h)));
@@ -85,6 +85,7 @@ export function validarImportacion(filas, existentes = {}, {periodo = ''} = {}) 
     for (const c of CAMPOS) if (c.obligatorio && c.id !== 'cedula' && !r[c.id]) errores.push('Falta ' + c.nombre);
     for (const [k, n] of Object.entries(LARGO)) if (r[k].length > n) errores.push(CAMPOS.find(c => c.id === k).nombre + ' demasiado largo');
     for (const k of ['correoInstitucional', 'correoPersonal']) if (r[k] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r[k])) { avisos.push('Correo no válido, se omite: ' + r[k]); r[k] = ''; }
+    if (exigirNivel && !r.nivel && !existentes[r.cedula]?.nivel) errores.push('Falta el nivel');
     let tipo = 'nuevo';
     if (r.nivel && r.nivel !== NIVEL_TITULACION) { tipo = 'omitido'; errores.length = avisos.length = 0; avisos.push(`No está en titulación (${r.nivel})`); }
     else if (errores.length) tipo = 'error';
@@ -96,7 +97,7 @@ export function validarImportacion(filas, existentes = {}, {periodo = ''} = {}) 
         for (const c of CAMPOS) if (!r[c.id]) r[c.id] = previo[c.id] || ''; // una celda vacía no borra lo registrado
         const cambian = CAMPOS.filter(c => r[c.id] !== (previo[c.id] || ''));
         tipo = cambian.length ? 'actualiza' : 'igual';
-        if (cambian.length) avisos.push('Cambia: ' + cambian.map(c => c.nombre).join(', '));
+        if (cambian.length) avisos.push(cambian.length > 3 ? `Cambian ${cambian.length} datos` : 'Cambia: ' + cambian.map(c => c.nombre).join(', '));
       }
     }
     salida.push({fila, archivo: f.__archivo || '', tipo, registro: r, errores, avisos});

@@ -160,6 +160,17 @@ export async function administracion(fs, db, claveTexto) {
       for (const d of (await fs.getDocs(q)).docs) b.delete(boveda(COL.historial, d.id));
       await b.commit();
     },
+    // Retira a muchos estudiantes. Quien no tiene respuestas ni seguimiento tampoco tiene historial, así que basta un lote.
+    async quitar(cedulas, estado, avance = () => {}) {
+      const conDatos = new Set([...Object.keys(estado.seguimiento), ...Object.values(estado.respuestas).map(r => r.cedula)]);
+      let n = 0;
+      for (const grupo of trozos(cedulas.filter(c => !conDatos.has(c)), LOTE)) {
+        const b = loteAdmin();
+        for (const c of grupo) { b.delete(fs.doc(db, COL.perfiles, c)); b.set(boveda(COL.perfiles, c), {eliminado: true, actualizado: ahora()}); }
+        await b.commit(); avance(n += grupo.length);
+      }
+      for (const c of cedulas.filter(c => conDatos.has(c))) { await api.eliminar(c, estado); avance(++n); }
+    },
     // Copia el expediente a la ruta de la clave nueva y luego borra el anterior. Las reglas deben tener ambas huellas.
     async cambiarClave(nueva, avance = () => {}) {
       const destino = await c.rutaDeClave(nueva);

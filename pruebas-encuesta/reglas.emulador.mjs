@@ -51,6 +51,15 @@ test('recorrido completo con las reglas reales', async t => {
     datos = await a.sincronizar(datos);
     assert.equal(Object.keys(datos.respuestas).length, 35); assert.equal(datos.seguimiento[cedula(1)].recuperacion, 4);
   });
+  await t.test('quitar a muchos estudiantes por lotes', async () => {
+    const extra = Array.from({length: 32}, (_, i) => ({...alumnos[0], cedula: cedula(500 + i)}));
+    await a.importar(extra); let avance = 0;
+    await a.guardarSeguimiento(cedula(500), {responsable: 'X'}, 'Llamada'); datos = await a.sincronizar(datos);
+    await a.quitar(extra.map(x => x.cedula), datos, n => { avance = n; }); assert.equal(avance, 32);
+    datos = await a.sincronizar(datos);
+    assert.ok(extra.every(x => !datos.perfiles[x.cedula])); assert.equal(await e.perfil(cedula(501)), null); assert.equal((await a.historial(cedula(500))).length, 0);
+    assert.equal(Object.keys(datos.perfiles).length, 40);
+  });
   await t.test('seguimiento, historial y eliminación', async () => {
     await a.guardarSeguimiento(cedula(1), {responsable: 'Titulación', recuperacion: 5}, 'Llamada');
     const s = (await a.sincronizar(datos)).seguimiento[cedula(1)];
