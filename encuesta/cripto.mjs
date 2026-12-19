@@ -15,7 +15,24 @@ export const idAleatorio = () => aleatorio(20, 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef
 // 30 símbolos de 31 ≈ 148 bits: no puede adivinarse aunque la huella sea pública.
 export const generarClave = () => aleatorio(30, ALFABETO).match(/.{5}/g).join('-');
 export const normalizarClave = c => String(c ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-export const claveConFormato = c => new RegExp(`^[${ALFABETO}]{30}$`).test(normalizarClave(c));
+export const claveConFormato = c => new RegExp(`^(?:[${ALFABETO}]{30}|[A-Z0-9]{6})// Criptografía del módulo con WebCrypto. La clave administrativa nunca se envía ni se guarda: solo valores derivados.
+const bytes = t => new TextEncoder().encode(t);
+const b64 = b => { let s = ''; for (const x of new Uint8Array(b)) s += String.fromCharCode(x); return btoa(s); };
+const deB64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+export async function sha256hex(t) {
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes(t)))].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+const ALFABETO = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // 31 símbolos sin ambiguos
+function aleatorio(n, alfabeto) {
+  let s = ''; const tope = 256 - 256 % alfabeto.length;
+  while (s.length < n) for (const b of crypto.getRandomValues(new Uint8Array(64))) if (b < tope && s.length < n) s += alfabeto[b % alfabeto.length];
+  return s;
+}
+export const idAleatorio = () => aleatorio(20, 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789');
+// 30 símbolos de 31 ≈ 148 bits: no puede adivinarse aunque la huella sea pública.
+export const generarClave = () => aleatorio(30, ALFABETO).match(/.{5}/g).join('-');
+export const normalizarClave = c => String(c ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+export const claveConFormato = c => ).test(normalizarClave(c));
 // Ruta secreta del expediente administrativo y huella que se publica en las reglas.
 export const rutaDeClave = c => sha256hex('estutit-encuesta/boveda/' + normalizarClave(c));
 export const huellaDeClave = async c => sha256hex(await rutaDeClave(c));
