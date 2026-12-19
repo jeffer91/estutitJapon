@@ -36,7 +36,7 @@ const trozos = (a, n) => Array.from({length: Math.ceil(a.length / n)}, (_, i) =>
 const plano = d => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, typeof v?.toMillis === 'function' ? v.toMillis() : v]));
 
 export async function administracion(fs, db, claveTexto) {
-  if (!c.claveConFormato(claveTexto)) throw new Error('La clave administrativa no tiene el formato correcto (6 grupos de 5 caracteres).');
+  if (!c.claveConFormato(claveTexto)) throw new Error('La clave administrativa no tiene el formato correcto (6 caracteres alfanuméricos o 6 grupos de 5 caracteres).');
   const ruta = await c.rutaDeClave(claveTexto);
   const boveda = (col, id, base = ruta) => fs.doc(db, COL.config, base, col, id);
   const ahora = () => fs.serverTimestamp();
