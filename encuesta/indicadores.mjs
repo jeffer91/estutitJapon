@@ -1,13 +1,14 @@
 // Cálculos puros sobre los datos del expediente.
 import {ESTADOS, INTENCIONES, SIN_MODALIDAD, GRADUADO, REQUISITOS, MOTIVOS, MODALIDADES, SIN_INTERES, ASPECTOS, RECUPERACION, espera, hoy} from './catalogo.mjs';
+import {CURSOS, EJES, NIVELES_INGLES, TITULACION, situacionIngles, situacionEjes, modalidadCursada} from './matriz.mjs?v=17';
 export const fechaLocal = ms => ms ? new Date(ms).toLocaleDateString('en-CA', {timeZone: 'America/Guayaquil'}) : '';
 
 export const METAS = {practicas: 240, vinculacion: 96}; // horas exigidas por la malla
-export const REQ = {niveles: 'Malla aprobada', practicas: 'Prácticas (240 h)', vinculacion: 'Vinculación (96 h)', carpeta: 'Carpeta'};
+export const REQ = {niveles: 'Malla aprobada', practicas: 'Prácticas (240 h)', vinculacion: 'Vinculación (96 h)', ingles: 'Inglés B1', ejes: 'Ejes transversales', carpeta: 'Carpeta'};
 // Situación de cada requisito: completo, proceso, cero o sin (el Excel no trae el dato).
-function situacion(p, s, practicas, vinculacion) {
+function situacion(p, s, practicas, vinculacion, ingles, ejes) {
   const n = (p.nivelesAprobados || '').split(', '), horas = x => !x ? 'sin' : x.completa ? 'completo' : x.horas > 0 ? 'proceso' : 'cero';
-  return {niveles: !p.nivelesAprobados ? 'sin' : ['I', 'II', 'III', 'IV'].every(x => n.includes(x)) ? 'completo' : n[0] === 'Ninguno' ? 'cero' : 'proceso', practicas: horas(practicas), vinculacion: horas(vinculacion), carpeta: s.carpeta ? 'completo' : 'cero'};
+  return {niveles: !p.nivelesAprobados ? 'sin' : ['I', 'II', 'III', 'IV'].every(x => n.includes(x)) ? 'completo' : n[0] === 'Ninguno' ? 'cero' : 'proceso', practicas: horas(practicas), vinculacion: horas(vinculacion), ingles: ingles.fase, ejes: ejes.fase, carpeta: s.carpeta ? 'completo' : 'cero'};
 }
 const cumpleFiltro = (sit, f) => !f || (f === 'si' ? sit === 'completo' : f === 'no' ? sit !== 'completo' : sit === f);
 const avanceHoras = (v, meta) => v === '' || v == null ? null : {horas: Number(v), meta, completa: Number(v) >= meta};
@@ -23,16 +24,17 @@ export function unir({perfiles, respuestas, seguimiento}, dia = hoy()) {
     const r = ultima[p.cedula] ?? null, s = seguimiento[p.cedula] ?? {recuperacion: 1, hitos: {}};
     const manda = s.estadoTitulacion && (!r || s.estadoFecha > r.fecha);
     const practicas = avanceHoras(p.horasPracticas, METAS.practicas), vinculacion = avanceHoras(p.horasVinculacion, METAS.vinculacion);
+    const ingles = situacionIngles(p.cursos), ejes = situacionEjes(p.cursos), titulacion = modalidadCursada(p.cursos);
     // Lo que ya consta como cumplido deja de contar como pendiente, aunque el estudiante lo haya marcado.
-    const req = situacion(p, s, practicas, vinculacion), faltan = Object.keys(REQ).filter(r => req[r] !== 'completo');
-    const cumplidos = [s.carpeta && 'No completé mi carpeta de graduación', practicas?.completa && 'Prácticas preprofesionales', vinculacion?.completa && 'Vinculación con la sociedad'];
+    const req = situacion(p, s, practicas, vinculacion, ingles, ejes), faltan = Object.keys(REQ).filter(r => req[r] !== 'completo');
+    const cumplidos = [s.carpeta && 'No completé mi carpeta de graduación', practicas?.completa && 'Prácticas preprofesionales', vinculacion?.completa && 'Vinculación con la sociedad', ingles.fase === 'completo' && 'Inglés o segunda lengua', ejes.fase === 'completo' && 'Ejes transversales'];
     const estado = manda ? s.estadoTitulacion : r?.estado ?? null;
     // Si administración cambió el estado, las fechas de la respuesta anterior ya no miden la espera actual.
     const e = r && estado === r.estado ? espera(r, dia) : null;
     return {
       ...p, extranjero: !!p.documento, documento: p.documento || p.cedula, nombre: `${p.apellidos} ${p.nombres}`.trim(), r, s, estado, estadoTexto: ESTADOS[estado] ?? 'Sin información',
-      graduado: estado === GRADUADO, motivos: estado === GRADUADO ? [] : (r?.motivos ?? []).filter(m => !cumplidos.includes(m)), practicas, vinculacion, req, faltan, listo: !faltan.length,
-      modalidad: s.modalidad || p.modalidadTitulacion || r?.modalidad || '', intencion: estado === GRADUADO ? '' : r?.intencion ?? '',
+      graduado: estado === GRADUADO, motivos: estado === GRADUADO ? [] : (r?.motivos ?? []).filter(m => !cumplidos.includes(m)), practicas, vinculacion, ingles, ejes, titulacion, req, faltan, listo: !faltan.length,
+      modalidad: s.modalidad || titulacion?.nombre || p.modalidadTitulacion || r?.modalidad || '', intencion: estado === GRADUADO ? '' : r?.intencion ?? '',
       espera: e, respuestas: cuantas[p.cedula] || 0, fechaRespuesta: fechaLocal(r?.fecha), recuperacion: s.recuperacion || 1
     };
   }).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
@@ -74,7 +76,10 @@ export function calcular(lista) {
     sinInformacion: lista.length - grad.length - noGrad.length,
     requisitos: lista.filter(tieneRequisitos).length,
     req: todos(lista), listos: lista.filter(e => e.listo).length, conPendientes: lista.filter(e => !e.listo).length,
-    cumplidos: [0, 1, 2, 3, 4].map(n => lista.filter(e => 4 - e.faltan.length === n).length),
+    cumplidos: Array.from({length: Object.keys(REQ).length + 1}, (_, n) => lista.filter(e => Object.keys(REQ).length - e.faltan.length === n).length),
+    nivelesIngles: [...NIVELES_INGLES].reverse().map(k => CURSOS[k].replace('Inglés ', '')).map(n => [n, lista.filter(e => e.ingles.nivel === n).length]),
+    ejesAprobados: EJES.map(k => [CURSOS[k], lista.filter(e => e.ejes.aprobados.includes(k)).length]),
+    titulacion: TITULACION.map(k => [CURSOS[k], ...['aprobado', 'curso', 'reprobado'].map(x => lista.filter(e => e.cursos?.[k]?.e === x).length)]),
     faltaSolo: Object.keys(REQ).map(r => [r, lista.filter(e => e.faltan.length === 1 && e.faltan[0] === r).length]),
     porCarrera: ordenar(contar(lista, e => e.carrera)).map(([carrera, total]) => { const l = lista.filter(e => e.carrera === carrera); return {carrera, total, listos: l.filter(e => e.listo).length, ...todos(l)}; }),
     sinModalidad: lista.filter(e => !eligio(e)).length, invitados: lista.filter(e => e.s.invitado).length,

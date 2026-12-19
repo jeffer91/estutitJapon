@@ -1,15 +1,15 @@
 // Indicadores por apartados, con menú lateral. Recibe los datos ya filtrados y cómo abrir la lista de estudiantes.
 import {h, tabla, selector} from './ui.mjs';
 import * as G from './graficos.mjs?v=14';
-import {REQ} from './indicadores.mjs?v=15';
+import {REQ} from './indicadores.mjs?v=17';
 const C = G.COLOR, entero = n => n == null ? '—' : n.toLocaleString('es-EC');
 const decimal = n => n == null ? '—' : n.toLocaleString('es-EC', {minimumFractionDigits: 1, maximumFractionDigits: 1});
 const pct = (n, t) => t ? Math.round(n / t * 100) : 0;
 const FASES = {completo: C.principal, proceso: C.proceso, cero: C.neutro, sin: C.sinDato};
-const NOMBRES = {niveles: ['Malla completa', 'Le faltan niveles', 'Ningún nivel aprobado', 'Sin dato'], practicas: ['Completas', 'En proceso', 'Sin horas', 'Sin dato'], vinculacion: ['Completa', 'En proceso', 'Sin horas', 'Sin dato'], carpeta: ['Entregada', '', 'Pendiente', '']};
+const NOMBRES = {niveles: ['Malla completa', 'Le faltan niveles', 'Ningún nivel aprobado', 'Sin dato'], practicas: ['Completas', 'En proceso', 'Sin horas', 'Sin dato'], vinculacion: ['Completa', 'En proceso', 'Sin horas', 'Sin dato'], ingles: ['B1 aprobado', 'En proceso', 'Reprobado', 'Sin dato'], ejes: ['Los 3 aprobados', 'En proceso', 'Reprobados', 'Sin dato'], carpeta: ['Entregada', '', 'Pendiente', '']};
 export const APARTADOS = [
   ['General', {resumen: 'Resumen', carrera: 'Por carrera', requisito: 'Por requisito'}],
-  ['Requisitos', {practicas: 'Prácticas (240 h)', vinculacion: 'Vinculación (96 h)', carpeta: 'Carpeta y malla'}],
+  ['Requisitos', {practicas: 'Prácticas (240 h)', vinculacion: 'Vinculación (96 h)', ingles: 'Inglés', ejes: 'Ejes transversales', carpeta: 'Carpeta y malla'}],
   ['Titulación', {modalidades: 'Modalidades', proceso: 'Proceso y tiempos'}],
   ['Encuesta', {encuesta: 'Respuestas', satisfaccion: 'Satisfacción'}]
 ];
@@ -25,9 +25,10 @@ export function vistaIndicadores({k, apartado, cambiar, abrir}) {
     G.apiladas(k.porCarrera.map(c => ({nombre: c.carrera, total: c.total, partes: f.map(([id, n, , color]) => [n, c[r][id], color]), rotulo: `${entero(c[r].completo)} de ${entero(c.total)}`}))), ['Carrera', ...f.map(x => x[1]), 'Total'], k.porCarrera.map(c => [c.carrera, ...f.map(([id]) => c[r][id]), c.total]), true); };
   const tarjetaFases = r => { const f = fases(r); return kpis(...f.map(([id, n, v]) => kpi(n, v, `${pct(v, T)} % del total`, {[r]: id}))); };
 
+  const sinDato = h('p', {class: 'nota'}, '«Sin dato» significa que no aparece en las matrices de cursos que has subido; pudo aprobarlo en otro período.');
   const contenido = {
     resumen: () => [kpis(kpi('Estudiantes en titulación', T, 'inscritos en 4.º nivel'), kpi('Listos para titularse', k.listos, `${pct(k.listos, T)} % del total`, {listo: 'si'}), kpi('Con algo pendiente', k.conPendientes, `${pct(k.conPendientes, T)} % del total`, {listo: 'no'}), kpi('Encuestas respondidas', k.respondidas, `${pct(k.respondidas, T)} % del total`, {respondio: 'si'})),
-      h('p', {class: 'nota'}, 'Listo para titularse: malla aprobada, 240 h de prácticas, 96 h de vinculación y carpeta entregada.'),
+      h('p', {class: 'nota'}, 'Listo para titularse: malla aprobada, 240 h de prácticas, 96 h de vinculación, inglés B1, los 3 ejes transversales y carpeta entregada.'),
       graficos(G.tarjeta('Cuántos cumplen cada requisito', `Sobre ${entero(T)} estudiantes`, G.barrasH(Object.keys(REQ).map(r => [REQ[r], k.req[r].completo, `${pct(k.req[r].completo, T)} %`]), {max: T || 1}), ['Requisito', 'Cumplen', 'No cumplen'], T ? Object.keys(REQ).map(r => [REQ[r], k.req[r].completo, T - k.req[r].completo]) : []),
         G.tarjeta('Estudiantes por carrera', '', G.barrasH(k.carreras), ['Carrera', est[1]], k.carreras))],
     carrera: () => [h('section', {class: 'tarjeta'}, h('h3', {}, 'Avance por carrera'), h('p', {class: 'nota'}, `Son ${entero(T)} estudiantes, todos inscritos en 4.º nivel. Cada columna dice cuántos de ellos cumplen el requisito; pulsa una cifra para ver a quienes les falta. «Malla aprobada» significa que ya aprobaron los 4 niveles.`),
@@ -35,13 +36,16 @@ export function vistaIndicadores({k, apartado, cambiar, abrir}) {
         ...Object.keys(REQ).map(r => h('button', {type: 'button', class: 'celda', title: `Ver a los ${c.total - c[r].completo} que no cumplen`, disabled: c.total === c[r].completo, onclick: () => abrir({carrera: c.carrera, [r]: 'no'})}, h('span', {}, h('b', {}, entero(c[r].completo)), ` · ${pct(c[r].completo, c.total)} %`), h('span', {class: 'f-pista', 'aria-hidden': 'true'}, h('i', {style: `width:${pct(c[r].completo, c.total)}%;background:${C.principal}`})))),
         c.listos ? h('button', {type: 'button', class: 'enlace', onclick: () => abrir({carrera: c.carrera, listo: 'si'})}, entero(c.listos)) : '0'])) : h('p', {class: 'vacio'}, 'Sin datos todavía'))],
     requisito: () => [kpis(...Object.keys(REQ).map(r => kpi(`No cumplen: ${REQ[r]}`, T - k.req[r].completo, `${pct(T - k.req[r].completo, T)} % del total`, {[r]: 'no'}))),
-      graficos(G.tarjeta('Cuántos requisitos cumplen', 'De los 4 requisitos', G.barrasH(k.cumplidos.map((n, i) => [i === 4 ? 'Los 4' : i === 0 ? 'Ninguno' : `${i} de 4`, n])), ['Requisitos', est[1]], T ? k.cumplidos.map((n, i) => [i, n]) : []),
+      graficos(G.tarjeta('Cuántos requisitos cumplen', `De los ${k.cumplidos.length - 1} requisitos`, G.barrasH(k.cumplidos.map((n, i, a) => [i === a.length - 1 ? `Los ${i}` : i === 0 ? 'Ninguno' : `${i} de ${a.length - 1}`, n])), ['Requisitos', est[1]], T ? k.cumplidos.map((n, i) => [i, n]) : []),
         G.tarjeta('Les falta solo uno', 'Los más cercanos a titularse', G.barrasH(k.faltaSolo.map(([r, n]) => [REQ[r], n])), ['Requisito que falta', est[1]], k.faltaSolo.some(x => x[1]) ? k.faltaSolo.map(([r, n]) => [REQ[r], n ? h('button', {type: 'button', class: 'enlace', onclick: () => abrir({falta: r})}, `${n} · ver lista`) : 0]) : []))],
     practicas: () => [tarjetaFases('practicas'), porCarrera('practicas')],
     vinculacion: () => [tarjetaFases('vinculacion'), porCarrera('vinculacion')],
+    ingles: () => [sinDato, tarjetaFases('ingles'), graficos(G.tarjeta('Nivel más alto aprobado', 'Se exige B1', G.barrasH(k.nivelesIngles), ['Nivel', est[1]], k.nivelesIngles.some(x => x[1]) ? k.nivelesIngles : [], true)), porCarrera('ingles')],
+    ejes: () => [sinDato, tarjetaFases('ejes'), graficos(G.tarjeta('Cuántos aprobaron cada eje', '', G.barrasH(k.ejesAprobados, {max: T || 1}), ['Eje', est[1]], k.ejesAprobados.some(x => x[1]) ? k.ejesAprobados : [], true)), porCarrera('ejes')],
     carpeta: () => [h('h3', {}, 'Carpeta de graduación'), tarjetaFases('carpeta'), porCarrera('carpeta'), h('h3', {}, 'Malla aprobada'), tarjetaFases('niveles'), porCarrera('niveles')],
     modalidades: () => [kpis(kpi('Con modalidad', T - k.sinModalidad, `${pct(T - k.sinModalidad, T)} % del total`, {modalidad: 'con'}), kpi('Sin modalidad', k.sinModalidad, `${pct(k.sinModalidad, T)} % del total`, {modalidad: 'sin'})),
-      graficos(G.tarjeta('Tipos de titulación', '', G.barrasH(k.modalidades), ['Modalidad', est[1]], k.modalidades.some(x => x[1]) ? k.modalidades.map(([m, n]) => [m, n ? h('button', {type: 'button', class: 'enlace', onclick: () => abrir({modalidad: m})}, `${n} · ver lista`) : 0]) : [], true))],
+      graficos(G.tarjeta('Tipos de titulación', '', G.barrasH(k.modalidades), ['Modalidad', est[1]], k.modalidades.some(x => x[1]) ? k.modalidades.map(([m, n]) => [m, n ? h('button', {type: 'button', class: 'enlace', onclick: () => abrir({modalidad: m})}, `${n} · ver lista`) : 0]) : [], true),
+        G.tarjeta('Cursos de titulación', 'Según las matrices de cursos', k.titulacion.some(x => x[1] + x[2] + x[3]) && tabla(['Curso', 'Aprobado', 'En curso', 'Reprobado'], k.titulacion), ['Curso', 'Aprobado', 'En curso', 'Reprobado'], k.titulacion.some(x => x[1] + x[2] + x[3]) ? k.titulacion : [], true))],
     proceso: () => [kpis(kpi('En espera de defensa', k.esperaDefensa, 'según su estado', {estado: '4'}), kpi('En espera de incorporación', k.esperaIncorporacion, 'según su estado', {estado: '6'}), kpi('Graduados', k.graduados, `${pct(k.graduados, T)} % del total`, {estado: '9'}), kpi('Sin información de estado', k.sinInformacion, 'no responden ni se registró', {estado: 'sin'})),
       graficos(G.tarjeta('Estado de titulación', '', G.barrasH(k.estados), ['Estado', est[1]], k.estados), G.tarjeta('Días de espera por proceso', 'Promedio de días', G.barrasH(k.esperas.map(([a, b, n]) => [a, b, `${n} ${n === 1 ? 'estudiante' : 'estudiantes'}`]), {unidad: 'días'}), ['Proceso', 'Días', 'Estudiantes'], k.esperas),
         G.tarjeta('Etapas de seguimiento', '', G.barrasH(k.etapas), ['Etapa', est[1]], T ? k.etapas : [], true),

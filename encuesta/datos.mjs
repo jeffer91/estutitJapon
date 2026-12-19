@@ -164,6 +164,15 @@ export async function administracion(fs, db, claveTexto) {
     async guardarNovedades(x) {
       await fs.setDoc(boveda(COL.seguimiento, 'novedades'), {...x, cedula: 'novedades', actualizado: ahora()});
     },
+    // registros: [{cedula, cursos}]. Solo toca el expediente privado, así que admite lotes grandes.
+    async guardarCursos(registros, avance = () => {}) {
+      let n = 0;
+      for (const grupo of trozos(registros, 200)) {
+        const b = fs.writeBatch(db);
+        for (const r of grupo) b.set(boveda(COL.perfiles, r.cedula), {cursos: r.cursos, actualizado: ahora()}, {merge: true});
+        await b.commit(); avance(n += grupo.length);
+      }
+    },
     // Retira a muchos estudiantes. Quien no tiene respuestas ni seguimiento tampoco tiene historial, así que basta un lote.
     async quitar(cedulas, estado, avance = () => {}) {
       const conDatos = new Set([...Object.keys(estado.seguimiento), ...Object.values(estado.respuestas).map(r => r.cedula)]);

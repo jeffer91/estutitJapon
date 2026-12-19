@@ -8,6 +8,7 @@ import {bloqueReglas, HUELLA_PENDIENTE} from '../encuesta/reglas.mjs';
 import {unir, calcular, filtrar, evolucion} from '../encuesta/indicadores.mjs';
 import {HOJAS, libro, plantilla} from '../encuesta/exportar.mjs';
 import * as K from '../encuesta/catalogo.mjs';
+import {clasificarCurso, esMatriz, leerMatriz, sumar} from '../encuesta/matriz.mjs';
 import {fusionar, cuerpo, puedeSerExtranjero} from '../encuesta/novedades.mjs';
 import {createRequire} from 'node:module';
 const XLSX = createRequire(import.meta.url)('../encuesta/vendor/xlsx.full.min.js');
@@ -103,12 +104,26 @@ test('documentos extranjeros', () => {
   assert.ok(validarRespuesta({...VACIO, cedula: b[1].registro.cedula, estado: 1, motivos: ['Biblioteca'], intencion: 'En 30 días'}).respuesta);
 });
 test('listos para titularse, por requisito y por carrera', () => {
-  const p = (c, car, n, h, v) => ({...P(c, car), nivelesAprobados: n, horasPracticas: h, horasVinculacion: v}), T = 'I, II, III, IV';
-  const l = unir({perfiles: {a: p('a', 'X', T, '240', '96'), b: p('b', 'X', T, '250', '0'), c: p('c', 'Y', 'I, III', '100', '160'), d: P('d', 'Y')}, respuestas: {}, seguimiento: {a: {carpeta: '2026-12-01'}, b: {carpeta: '2026-12-01'}}}), k = calcular(l);
-  assert.equal(k.listos, 1); assert.deepEqual(k.cumplidos, [1, 1, 0, 1, 1]); assert.deepEqual(k.faltaSolo, [['niveles', 0], ['practicas', 0], ['vinculacion', 1], ['carpeta', 0]]);
+  const p = (c, car, n, h, v) => ({...P(c, car), nivelesAprobados: n, horasPracticas: h, horasVinculacion: v}), T = 'I, II, III, IV', ok = {e: 'aprobado', f: '2026-01-01'}, C = {b1: ok, coaching: ok, liderazgo: ok, oratoria: ok};
+  const l = unir({perfiles: {a: {...p('a', 'X', T, '240', '96'), cursos: C}, b: {...p('b', 'X', T, '250', '0'), cursos: C}, c: p('c', 'Y', 'I, III', '100', '160'), d: P('d', 'Y')}, respuestas: {}, seguimiento: {a: {carpeta: '2026-12-01'}, b: {carpeta: '2026-12-01'}}}), k = calcular(l);
+  assert.equal(k.listos, 1); assert.deepEqual(k.cumplidos, [1, 1, 0, 0, 0, 1, 1]); assert.deepEqual(k.faltaSolo, [['niveles', 0], ['practicas', 0], ['vinculacion', 1], ['ingles', 0], ['ejes', 0], ['carpeta', 0]]);
   assert.deepEqual(k.req.practicas, {completo: 2, proceso: 1, cero: 0, sin: 1}); assert.deepEqual(k.req.niveles, {completo: 2, proceso: 1, cero: 0, sin: 1});
   const x = k.porCarrera.find(c => c.carrera === 'X'); assert.deepEqual([x.total, x.listos, x.vinculacion.completo, x.vinculacion.cero], [2, 1, 1, 1]);
   const f = q => filtrar(l, q).map(e => e.cedula).join(''); assert.deepEqual([f({listo: 'si'}), f({falta: 'vinculacion'}), f({practicas: 'proceso'}), f({vinculacion: 'no'}), f({modalidad: 'sin'}), f({respondio: 'si'})], ['a', 'b', 'c', 'bd', 'abcd', '']);
+});
+test('matriz de cursos: clasificación, lectura y suma', () => {
+  const q = {'INTENSIVO NIVEL B1 DEL IDIOMA INGLÉS': 'b1', 'NIVEL A2.2 VIRTUAL': 'a22', 'NIVEL DEL IDIOMA INGLÉS A2.1 VIRTUAL': 'a21', 'NIVEL A1 DEL IDIOMA FRANCÉS': '', 'COACHING ONTOLÓGICO CONVALIDACIÓN 26-1': 'coaching', 'NEURO LIDERAZGO PERIODO INTENSIVO 26-1': 'liderazgo', 'NEUROORATORIA': 'oratoria', 'PRACTICA LABORAL I Y II': 'practica', 'EXAMEN COMPLEXIVO MARKETING  2026-1': 'complexivo', 'EXÁMENES DE UBICACIÓN PARA PRIMER SEMESTRE': '', 'NIVELACIÓN MODALIDAD PRESENCIAL - 26-1': '', 'DEPORTES: FUTBOL': '', 'TUTORIA DE ARRASTRE INGLES B1': ''};
+  for (const [n, k] of Object.entries(q)) assert.equal(clasificarCurso(n), k, n);
+  const f = (id, curso, estado, ini, ret = 'NO') => ({CURSO: curso, 'FECHA INICIO': ini, IDENTIFICACION: id, RETIRADO: ret, 'ESTADO DE MATRICULA': estado});
+  const filas = [f('102030400', 'NIVEL B1 VIRTUAL', 'REPROBADO', '1/03/2026'), f('0102030400', 'NIVEL B1 VIRTUAL', 'APROBADO', '1/02/2026'), f('0102030400', 'COACHING', 'EN CURSO', '2/02/2026', 'SI'), f('AB123456', 'NIVEL A2.2 VIRTUAL', 'APROBADO', '1/02/2026'), f('AB123456', 'PROYECTO EXPERIMENTAL X', 'EN CURSO', '1/08/2026'), f('9', 'NIVEL B1 VIRTUAL', 'APROBADO', '1/02/2026'), f('', 'X', '', '')];
+  assert.ok(esMatriz(filas) && !esMatriz([{Cédula: '1'}]));
+  const ext = K.idDocumento('AB123456'), m = leerMatriz(filas, {'0102030400': {}, [ext]: {}});
+  assert.deepEqual(m.por['0102030400'], {b1: {e: 'aprobado', f: '2026-02-01'}, coaching: {e: 'reprobado', f: '2026-02-02'}}); assert.equal(Object.keys(m.por).length, 2); assert.equal(m.personas, 4);
+  assert.equal(sumar({b1: {e: 'aprobado', f: '2025-01-01'}}, {b1: {e: 'reprobado', f: '2026-01-01'}}).b1.e, 'aprobado'); assert.equal(sumar({b1: {e: 'curso', f: '2025-01-01'}}, {b1: {e: 'reprobado', f: '2025-01-01'}}).b1.e, 'reprobado');
+  const l = unir({perfiles: {x: {...P('x', 'X'), cursos: m.por['0102030400']}, y: {...P('y', 'X'), cursos: m.por[ext], modalidadTitulacion: 'Examen complexivo'}, z: P('z', 'X')}, respuestas: {1: {cedula: 'x', estado: 1, fecha: 1, motivos: ['Inglés o segunda lengua', 'Ejes transversales']}}, seguimiento: {}}), e = c => l.find(x => x.cedula === c);
+  assert.deepEqual([e('x').req.ingles, e('x').req.ejes, e('y').req.ingles, e('y').ingles.nivel, e('z').req.ingles], ['completo', 'cero', 'proceso', 'A2.2', 'sin']); assert.deepEqual(e('x').motivos, ['Ejes transversales']);
+  assert.equal(e('y').modalidad, 'Proyecto experimental');
+  const v = validarImportacion([{Cédula: '0102030400', Nombres: 'A', Apellidos: 'B', Carrera: 'C'}], {'0102030400': {cedula: '0102030400', cursos: {b1: 1}}}).filas[0]; assert.deepEqual(v.registro.cursos, {b1: 1});
 });
 test('exportación: todas las hojas y ceros iniciales', () => {
   const d = D;

@@ -51,6 +51,11 @@ test('recorrido completo con las reglas reales', async t => {
     datos = await a.sincronizar(datos);
     assert.equal(Object.keys(datos.respuestas).length, 35); assert.equal(datos.seguimiento[cedula(1)].recuperacion, 4);
   });
+  await t.test('cursos: se agregan sin tocar el resto de la ficha', async () => {
+    const todos = alumnos.map(x => ({cedula: x.cedula, cursos: {b1: {e: 'aprobado', f: '2026-01-01'}}}));
+    await a.guardarCursos(todos); datos = await a.sincronizar(datos);
+    const p = datos.perfiles[alumnos[0].cedula]; assert.equal(p.cursos.b1.e, 'aprobado'); assert.equal(p.apellidos, alumnos[0].apellidos);
+  });
   await t.test('quitar a muchos estudiantes por lotes', async () => {
     const extra = Array.from({length: 32}, (_, i) => ({...alumnos[0], cedula: cedula(500 + i)}));
     await a.importar(extra); let avance = 0;
