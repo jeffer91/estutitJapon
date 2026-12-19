@@ -160,6 +160,10 @@ export async function administracion(fs, db, claveTexto) {
       for (const d of (await fs.getDocs(q)).docs) b.delete(boveda(COL.historial, d.id));
       await b.commit();
     },
+    // Se guardan junto al seguimiento, con un identificador que no es una cédula, para no cambiar las reglas publicadas.
+    async guardarNovedades(x) {
+      await fs.setDoc(boveda(COL.seguimiento, 'novedades'), {...x, cedula: 'novedades', actualizado: ahora()});
+    },
     // Retira a muchos estudiantes. Quien no tiene respuestas ni seguimiento tampoco tiene historial, así que basta un lote.
     async quitar(cedulas, estado, avance = () => {}) {
       const conDatos = new Set([...Object.keys(estado.seguimiento), ...Object.values(estado.respuestas).map(r => r.cedula)]);

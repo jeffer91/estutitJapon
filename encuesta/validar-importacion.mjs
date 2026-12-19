@@ -1,4 +1,5 @@
 import {cedulaValida} from './catalogo.mjs';
+import {mismaPersona} from './novedades.mjs';
 export const CAMPOS = [
   ['cedula', 'Cédula', true, ['ci', 'identificacion', 'numero de cedula']], ['nombres', 'Nombres', true, ['nombre']], ['apellidos', 'Apellidos', true, ['apellido']],
   ['carrera', 'Carrera', true, []], ['periodo', 'Período académico', false, ['periodo']], ['sede', 'Sede', false, []],
@@ -86,12 +87,15 @@ export function validarImportacion(filas, existentes = {}, {periodo = '', exigir
     for (const [k, n] of Object.entries(LARGO)) if (r[k].length > n) errores.push(CAMPOS.find(c => c.id === k).nombre + ' demasiado largo');
     for (const k of ['correoInstitucional', 'correoPersonal']) if (r[k] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r[k])) { avisos.push('Correo no válido, se omite: ' + r[k]); r[k] = ''; }
     if (exigirNivel && !r.nivel && !existentes[r.cedula]?.nivel) errores.push('Falta el nivel');
-    let tipo = 'nuevo';
+    let tipo = 'nuevo', original = null;
     if (r.nivel && r.nivel !== NIVEL_TITULACION) { tipo = 'omitido'; errores.length = avisos.length = 0; avisos.push(`No está en titulación (${r.nivel})`); }
     else if (errores.length) tipo = 'error';
-    else if (vistos.has(r.cedula)) { tipo = 'duplicado'; errores.push('Cédula repetida; se usa la fila ' + vistos.get(r.cedula)); }
+    else if (vistos.has(r.cedula)) {
+      tipo = 'duplicado'; original = vistos.get(r.cedula); const o = original.registro, donde = `${original.archivo ? original.archivo + ', ' : ''}fila ${original.fila}`;
+      errores.push(mismaPersona(r, o) ? `Mismo estudiante, ya incluido${o.carrera === r.carrera ? '' : ` en ${o.carrera}`} (${donde})` : `Cédula repetida: también figura para ${o.apellidos} ${o.nombres}, que es quien se carga (${donde})`);
+    }
     else {
-      vistos.set(r.cedula, fila);
+      vistos.set(r.cedula, {fila, archivo: f.__archivo || '', registro: r});
       const previo = existentes[r.cedula];
       if (previo) {
         for (const c of CAMPOS) if (!r[c.id]) r[c.id] = previo[c.id] || ''; // una celda vacía no borra lo registrado
@@ -100,7 +104,7 @@ export function validarImportacion(filas, existentes = {}, {periodo = '', exigir
         if (cambian.length) avisos.push(cambian.length > 3 ? `Cambian ${cambian.length} datos` : 'Cambia: ' + cambian.map(c => c.nombre).join(', '));
       }
     }
-    salida.push({fila, archivo: f.__archivo || '', tipo, registro: r, errores, avisos});
+    salida.push({fila, archivo: f.__archivo || '', tipo, registro: r, errores, avisos, original});
   }
   return {faltan: [], filas: salida};
 }

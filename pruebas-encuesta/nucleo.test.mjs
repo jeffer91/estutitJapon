@@ -7,6 +7,7 @@ import * as c from '../encuesta/cripto.mjs';
 import {bloqueReglas, HUELLA_PENDIENTE} from '../encuesta/reglas.mjs';
 import {unir, calcular, filtrar, evolucion} from '../encuesta/indicadores.mjs';
 import {HOJAS, libro, plantilla} from '../encuesta/exportar.mjs';
+import {fusionar, cuerpo} from '../encuesta/novedades.mjs';
 import {createRequire} from 'node:module';
 const XLSX = createRequire(import.meta.url)('../encuesta/vendor/xlsx.full.min.js');
 
@@ -73,6 +74,19 @@ test('prácticas de 240 h y vinculación de 96 h', () => {
   assert.deepEqual(e('0102030400').motivos, ['Vinculación con la sociedad']); assert.ok(e('0102030400').practicas.completa && !e('0102030400').vinculacion.completa);
   assert.ok(e('0102030401').vinculacion.completa && !e('0102030401').practicas.completa); assert.equal(e('0102030402').practicas, null);
   assert.deepEqual(filtrar(l, {practicas: 'si'}).map(x => x.cedula), ['0102030400']); assert.equal(filtrar(l, {vinculacion: 'no'}).length, 2);
+});
+test('novedades de cédula: detección, estado y corrección', () => {
+  const f = (id, a, n, c = 'X', nivel = '4TO NIVEL') => ({Cédula: id, Apellidos: a, Nombres: n, Carrera: c, Nivel: nivel});
+  const filas = x => validarImportacion(x).filas;
+  const uno = filas([f('5289496', 'SOTO', 'MIGUEL'), f('1710034065', 'ARIAS', 'SAMANTA'), f('1710034065', 'Arias', 'Samanta', 'Y'), f('1710034065', 'PAZ', 'ANA'), f('1710034066', 'LEON', 'EVA'), f('12', 'OTRO', 'NIVEL', 'X', '1ER NIVEL'), f('AB12345', 'ROE', 'JAN')]);
+  assert.match(uno[2].errores[0], /Mismo estudiante, ya incluido en X/); assert.match(uno[3].errores[0], /también figura para ARIAS SAMANTA/);
+  const a = fusionar([], uno, '2026-12-19');
+  assert.deepEqual(a.lista.map(x => x.apellidos), ['SOTO', 'PAZ', 'LEON', 'ROE']); assert.match(a.lista[0].motivo, /7 dígitos/); assert.equal(a.nuevas, 4);
+  const rep = a.lista.map((x, i) => i ? x : {...x, estado: 'reportada'});
+  assert.ok(!fusionar(rep, uno, '2026-12-20').cambios);
+  const b = fusionar(rep, filas([f('0102030400', 'SOTO', 'MIGUEL')]), '2026-12-20');
+  assert.deepEqual(b.lista.map(x => x.estado), ['corregida', 'pendiente', 'pendiente', 'pendiente']);
+  assert.ok(cuerpo([a.lista[0]], 'Ana').startsWith('Hola, Ana:') && cuerpo(a.lista).includes('4 cédulas'));
 });
 test('exportación: todas las hojas y ceros iniciales', () => {
   const d = D;

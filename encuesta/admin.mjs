@@ -3,13 +3,14 @@ import {h, selector, campo, tabla, aviso, ocupado, telefonoWhatsApp, enlaceWhats
 import {unir, filtrar, calcular, fechaLocal} from './indicadores.mjs?v=10';
 import * as G from './graficos.mjs';
 import {PERIODO_ACTUAL} from './config.js';
-import {validarImportacion, filaEncabezado, CAMPOS, NIVEL_TITULACION} from './validar-importacion.mjs?v=11';
+import {validarImportacion, filaEncabezado, CAMPOS, NIVEL_TITULACION} from './validar-importacion.mjs?v=12';
 import {HOJAS, libro, plantilla} from './exportar.mjs?v=10';
 import {generarClave, huellaDeClave, claveConFormato} from './cripto.mjs';
+import {fusionar, cuerpo} from './novedades.mjs?v=12';
 import {bloqueReglas} from './reglas.mjs';
 import {leerCopia, guardarCopia, borrarCopia} from './cache.mjs';
 const vista = document.getElementById('vista'), sesion = document.getElementById('sesion');
-const firebase = () => Promise.all([import('./firebase.mjs'), import('./datos.mjs?v=11')]).then(([f, d]) => ({...f, ...d}));
+const firebase = () => Promise.all([import('./firebase.mjs'), import('./datos.mjs?v=12')]).then(([f, d]) => ({...f, ...d}));
 let api = null, clave = '', datos = null, lista = [], filtros = {}, seccion = 'indicadores', error = e => e.message, reposo;
 const REGLAS_URL = 'https://console.firebase.google.com/project/japon-49890/firestore/rules';
 const MINUTOS = 20;
@@ -104,14 +105,14 @@ function configurar() {
 }
 
 // ---------- Panel ----------
-const SECCIONES = {indicadores: ['Indicadores', verIndicadores], estudiantes: ['Estudiantes', verEstudiantes], correos: ['Correos', verCorreos], importar: ['Importar', verImportar], exportar: ['Exportar', verExportar], clave: ['Clave', verClave]};
+const SECCIONES = {indicadores: ['Indicadores', verIndicadores], estudiantes: ['Estudiantes', verEstudiantes], novedades: ['Novedades', verNovedades], correos: ['Correos', verCorreos], importar: ['Importar', verImportar], exportar: ['Exportar', verExportar], clave: ['Clave', verClave]};
 function marco() {
   vista.replaceChildren(h('h1', {}, 'Administración de titulación'), h('nav', {'aria-label': 'Secciones'}, Object.entries(SECCIONES).map(([k, [t]]) => h('button', {'data-s': k, onclick: () => { seccion = k; aviso(document.getElementById('general')); mostrar(); }}, t))),
     h('p', {id: 'general', hidden: true, role: 'status'}), h('div', {id: 'ajenos'}), h('div', {id: 'filtros'}), h('div', {id: 'contenido'}));
   mostrar();
 }
 function mostrar() {
-  vista.querySelectorAll('nav button').forEach(b => { if (b.dataset.s === seccion) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  vista.querySelectorAll('nav button').forEach(b => { if (b.dataset.s === seccion) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); if (b.dataset.s === 'novedades') { const n = novedades().lista.filter(x => x.estado === 'pendiente').length; b.textContent = n ? `Novedades (${entero(n)})` : 'Novedades'; } });
   avisoAjenos();
   const usa = ['indicadores', 'estudiantes', 'correos', 'exportar'].includes(seccion) && lista.length;
   document.getElementById('filtros').replaceChildren(...(usa ? [barraFiltros()] : []));
@@ -274,6 +275,39 @@ function ficha(cedula) {
   api.historial(cedula).then(x => hist.replaceChildren(x.length ? tabla(['Fecha', 'Gestión', 'Responsable'], x.map(y => [new Date(y.fecha).toLocaleString('es-EC', {timeZone: 'America/Guayaquil', dateStyle: 'short', timeStyle: 'short'}), y.detalle, y.responsable])) : h('p', {class: 'nota'}, 'Sin gestiones registradas.')), x => hist.replaceChildren(h('p', {class: 'aviso error'}, error(x))));
 }
 
+// ---------- Novedades de cédula ----------
+const novedades = () => ({lista: [], correo: '', nombre: '', ...(datos?.seguimiento.novedades ?? {})});
+const LOTE_NOVEDADES = 15; // un enlace de Outlook más largo puede cortarse
+let verEstado = 'pendiente';
+function verNovedades() {
+  const todo = novedades(), E = {pendiente: 'Por reportar', reportada: 'Reportadas', corregida: 'Corregidas'}, msg = aviso0();
+  const deEstado = t => todo.lista.filter(x => x.estado === t), visibles = deEstado(verEstado), elegidas = new Set(visibles.slice(0, LOTE_NOVEDADES).map(x => x.id)), sel = () => visibles.filter(x => elegidas.has(x.id));
+  const correoC = h('input', {type: 'email', value: todo.correo, maxlength: 254, placeholder: 'nombre@itsjapon.edu.ec'}), nombreC = h('input', {value: todo.nombre, maxlength: 80});
+  const guardar = async cambios => { const x = {...novedades(), correo: correoC.value.trim(), nombre: nombreC.value.trim(), ...cambios}; delete x.actualizado; await api.guardarNovedades(x); datos.seguimiento.novedades = x; guardarCopia(clave, datos); };
+  const pasar = (ids, estado) => guardar({lista: todo.lista.map(x => ids.has(x.id) ? {...x, estado, fecha: K.hoy()} : x)});
+  const abrirB = h('button', {type: 'button'}), marcar = h('button', {type: 'button', class: 'secundario'}), copiar = h('button', {type: 'button', class: 'secundario'}, 'Copiar mensaje');
+  const rotulos = () => { const n = sel().length; abrirB.textContent = `Abrir correo con ${n} en Outlook`; marcar.textContent = `Ya lo envié: marcar ${n}`; abrirB.disabled = marcar.disabled = copiar.disabled = !n; };
+  abrirB.onclick = () => {
+    if (!correoC.value.trim() || !correoC.checkValidity()) { correoC.focus(); return aviso(msg, 'Escribe el correo de quien corrige las cédulas.', 'error'); }
+    if (sel().length > LOTE_NOVEDADES) return aviso(msg, `Elige máximo ${LOTE_NOVEDADES} por correo para que el mensaje no se corte.`, 'error');
+    const w = window.open(enlaceOutlook({to: correoC.value.trim(), subject: `Novedades de cédula - estudiantes en titulación (${sel().length})`, body: cuerpo(sel(), nombreC.value)}), '_blank');
+    if (!w) return aviso(msg, 'El navegador bloqueó la ventana. Permite las ventanas emergentes para este sitio y vuelve a intentarlo.', 'error');
+    w.opener = null; aviso(msg, 'Se abrió el borrador en Outlook. Revísalo, envíalo y después márcalas como reportadas.');
+    guardar({}).catch(() => {}); // recuerda el destinatario
+  };
+  copiar.onclick = async () => { await navigator.clipboard.writeText(cuerpo(sel(), nombreC.value)); copiar.textContent = 'Mensaje copiado'; };
+  marcar.onclick = () => ocupado(marcar, msg, async () => { const n = sel().length; await pasar(new Set(sel().map(x => x.id)), 'reportada'); mostrar(); aviso(document.getElementById('general'), `${n} ${n === 1 ? 'novedad marcada' : 'novedades marcadas'} como reportadas.`); }, e => error(e)).then(() => marcar.isConnected && rotulos());
+  const cambiar = (x, estado, texto) => { const b = h('button', {type: 'button', class: 'enlace'}, texto); b.onclick = () => ocupado(b, msg, async () => { await pasar(new Set([x.id]), estado); mostrar(); }, e => error(e)); return b; };
+  rotulos();
+  return h('section', {class: 'panel'}, h('h2', {}, 'Novedades de cédula'), h('p', {}, 'Se detectan al importar: cédulas incompletas, con letras, mal escritas o asignadas a dos personas. Cuando vuelvas a subir el Excel corregido, pasan solas a «Corregidas».'),
+    h('div', {class: 'acciones', role: 'group', 'aria-label': 'Estado'}, Object.entries(E).map(([k, t]) => h('button', {type: 'button', class: k === verEstado ? '' : 'secundario', 'aria-pressed': String(k === verEstado), onclick: () => { verEstado = k; contenido(); }}, `${t} (${entero(deEstado(k).length)})`))),
+    verEstado === 'pendiente' && visibles.length > 0 && [h('div', {class: 'rejilla'}, campo('Correo de quien corrige', correoC), campo('Nombre para el saludo (opcional)', nombreC)), h('div', {class: 'acciones'}, abrirB, marcar, copiar)], msg,
+    visibles.length ? tabla([verEstado === 'pendiente' ? 'Incluir' : 'Fecha', 'Estudiante', 'Cédula registrada', 'Carrera', 'Novedad', 'Origen', ''], visibles.map(x => [
+      verEstado === 'pendiente' ? h('input', {type: 'checkbox', class: 'casilla', checked: elegidas.has(x.id), 'aria-label': `Incluir a ${x.apellidos} ${x.nombres}`, onchange: ev => { if (ev.target.checked) elegidas.add(x.id); else elegidas.delete(x.id); rotulos(); }}) : x.fecha,
+      propio(`${x.apellidos} ${x.nombres}`), x.cedula || 'Sin dato', x.carrera, x.motivo, h('span', {class: 'nombre-archivo'}, x.origen), verEstado === 'corregida' ? cambiar(x, 'pendiente', 'Reabrir') : cambiar(x, 'corregida', 'Marcar corregida')]))
+      : h('p', {class: 'vacio'}, verEstado === 'pendiente' ? 'No hay novedades por reportar. Se agregan al importar los Excel.' : 'No hay novedades en este estado.'));
+}
+
 // ---------- Correos ----------
 // Abre borradores en Outlook web; quien envía es la persona. Nada sale de aquí automáticamente.
 const LOTE_CORREO = 10, ENCUESTA_URL = new URL('./', location.href.split(/[?#]/)[0]).href;
@@ -372,8 +406,9 @@ function verImportar() {
     // Quien aparece en nivel 4 en algún archivo se queda, aunque en otro figure con un nivel distinto.
     const deNivel = new Set(v.filas.filter(x => x.registro.nivel === NIVEL_TITULACION).map(x => x.registro.cedula));
     const sobran = [...new Set(v.filas.filter(x => x.tipo === 'omitido' && datos.perfiles[x.registro.cedula]).map(x => x.registro.cedula))].filter(c => !deNivel.has(c)), quitar = h('input', {type: 'checkbox', checked: true});
+    const nov = fusionar(novedades().lista, v.filas, K.hoy());
     const x = v.filas.filter(x => x.tipo === 'nuevo' || x.tipo === 'actualiza').map(x => x.registro), salen = () => quitar.checked ? sobran : [];
-    const rotulo = () => { const k = x.length, q = salen().length; boton.textContent = k && q ? `Guardar ${entero(k)} y quitar ${entero(q)}` : k ? `Guardar ${entero(k)} estudiantes` : q ? `Quitar ${entero(q)} estudiantes` : 'No hay nada que guardar'; boton.disabled = !k && !q; };
+    const rotulo = () => { const k = x.length, q = salen().length; boton.textContent = k && q ? `Guardar ${entero(k)} y quitar ${entero(q)}` : k ? `Guardar ${entero(k)} ${k === 1 ? 'estudiante' : 'estudiantes'}` : q ? `Quitar ${entero(q)} ${q === 1 ? 'estudiante' : 'estudiantes'}` : nov.cambios ? 'Guardar novedades de cédula' : 'No hay nada que guardar'; boton.disabled = !k && !q && !nov.cambios; };
     quitar.onchange = rotulo; rotulo();
     boton.onclick = () => ocupado(boton, msg, async () => {
       const fuera = salen(); let hechos = 0, quitados = 0;
@@ -382,13 +417,15 @@ function verImportar() {
       try {
         await api.importar(x, k => { hechos = k; prog.value = k; contarReposo(); });
         await api.quitar(fuera, datos, k => { quitados = k; prog.value = x.length + k; contarReposo(); });
+        if (nov.cambios) await api.guardarNovedades({...novedades(), lista: nov.lista});
         archivos = [];
       } catch (e) { throw new Error(`${error(e)} Se guardaron ${hechos} de ${x.length}${fuera.length ? ` y se quitaron ${quitados} de ${fuera.length}` : ''}. Pulsa otra vez el botón para continuar.`); } finally { prog.hidden = true; trabajando = archivo.disabled = false; await traer().catch(() => {}); if (archivos.length) queueMicrotask(vistaPrevia); }
-      mostrar(); aviso(document.getElementById('general'), [x.length && `${entero(x.length)} estudiantes guardados en Firebase.`, fuera.length && `${entero(fuera.length)} de otros niveles quitados.`].filter(Boolean).join(' '));
+      mostrar(); aviso(document.getElementById('general'), [x.length && `${entero(x.length)} ${x.length === 1 ? 'estudiante guardado' : 'estudiantes guardados'} en Firebase.`, fuera.length && `${entero(fuera.length)} de otros niveles quitados.`, nov.nuevas && `${entero(nov.nuevas)} novedades de cédula registradas en «Novedades».`].filter(Boolean).join(' '));
     }, e => error(e)).then(() => { if (!trabajando && boton.isConnected) rotulo(); });
     const orden = {error: 0, duplicado: 1, actualiza: 2, nuevo: 3, igual: 4, omitido: 5}, muestra = v.filas.filter(x => x.tipo !== 'omitido').sort((a, b) => orden[a.tipo] - orden[b.tipo]);
     res.replaceChildren(...[h('h3', {}, 'Vista previa'), h('ul', {class: 'resumen'}, Object.entries(T).map(([k, t]) => h('li', {class: k}, h('b', {}, entero(n(k))), t))),
       deNivel.size > 0 && h('p', {}, 'Nivel 4 por carrera: ' + [...v.filas.filter(x => x.registro.carrera && x.registro.nivel === NIVEL_TITULACION && x.tipo !== 'duplicado').reduce((m, x) => m.set(x.registro.carrera, (m.get(x.registro.carrera) || 0) + 1), new Map())].map(([c, k]) => `${c} (${entero(k)})`).join(', ')), x.length > 9000 && h('p', {class: 'aviso'}, 'Firebase gratuito admite 20 000 escrituras diarias y cada estudiante usa unas dos. Si se alcanza el límite, carga los mismos archivos al día siguiente para continuar.'),
+      nov.nuevas > 0 && h('p', {class: 'aviso'}, `Hay ${entero(nov.nuevas)} ${nov.nuevas === 1 ? 'novedad' : 'novedades'} de cédula. Al guardar quedarán en «Novedades» para que puedas reportarlas.`),
       sobran.length > 0 && h('label', {class: 'marca'}, quitar, h('span', {}, `Quitar del panel a ${entero(sobran.length)} estudiantes que no son de nivel 4`)), h('div', {class: 'acciones'}, boton, prog),
       muestra.length > 0 && tabla(['Fila', 'Resultado', 'Cédula', 'Nombres', 'Apellidos', 'Carrera', 'Nivel', 'Período', 'Observación'], muestra.slice(0, 100).map(x => [varios ? h('span', {class: 'nombre-archivo'}, `${x.archivo} · ${x.fila}`) : x.fila, h('span', {class: 'etiqueta ' + x.tipo}, T[x.tipo]), x.registro.cedula, x.registro.nombres, x.registro.apellidos, x.registro.carrera, x.registro.nivel, x.registro.periodo, [...x.errores, ...x.avisos].join('. ')])), muestra.length > 100 && h('p', {class: 'nota'}, `Se muestran 100 de ${entero(muestra.length)} filas, primero las que tienen problemas.`)].filter(Boolean));
   }
