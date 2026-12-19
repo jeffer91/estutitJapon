@@ -168,11 +168,15 @@ function verEstudiantes(l) {
 }
 
 // ---------- Ficha individual ----------
+const propio = t => String(t ?? '').toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/\s(De|Del|La|Las|Los|Y)(?=\s)/g, m => m.toLowerCase());
+const telefonoLegible = t => /^09\d{8}$/.test(t ?? '') ? `${t.slice(0, 3)} ${t.slice(3, 6)} ${t.slice(6)}` : t;
 function ficha(cedula) {
   const e = lista.find(x => x.cedula === cedula), r = e.r, s = e.s, msg = aviso0();
-  const pares = p => h('dl', {class: 'ficha'}, p.filter(x => x[1] !== '' && x[1] != null).map(([a, b]) => h('div', {}, h('dt', {}, a), h('dd', {}, b))));
+  const dl = p => h('dl', {class: 'ficha'}, p.map(([a, b]) => h('div', {}, h('dt', {}, a), b === '' || b == null ? h('dd', {class: 'falta'}, 'Sin registrar') : h('dd', {}, b))));
+  const pares = p => dl(p.filter(x => x[1] !== '' && x[1] != null));
+  const nombre = propio(e.nombre), iniciales = ((e.nombres || '')[0] || '') + ((e.apellidos || '')[0] || '');
   const tel = telefonoWhatsApp(e.telefono), correo = e.correoPersonal || e.correoInstitucional;
-  const saludo = `Hola, ${e.nombres}. Te escribimos de la Coordinación de Titulación del Universitario Japón para acompañarte en tu proceso de titulación.`;
+  const saludo = `Hola, ${propio(e.nombres)}. Te escribimos de la Coordinación de Titulación del Universitario Japón para acompañarte en tu proceso de titulación.`;
   const c = {
     estado: selector({}, Object.entries(K.ESTADOS), 'Sin información', e.estado), etapa: selector({}, Object.entries(K.RECUPERACION), null, e.recuperacion),
     ultimo: h('input', {type: 'date', value: s.ultimoContacto || '', max: K.hoy()}), proximo: h('input', {type: 'date', value: s.proximoContacto || ''}),
@@ -183,16 +187,43 @@ function ficha(cedula) {
   c.estado.onchange = () => { if (c.estado.value) c.etapa.value = String(Math.max(Number(c.etapa.value), K.ETAPA_POR_ESTADO[c.estado.value])); };
   const hist = h('div', {}, h('p', {class: 'nota'}, 'Cargando…'));
   const boton = h('button', {}, 'Guardar seguimiento');
-  const d = h('dialog', {'aria-label': 'Ficha de ' + e.nombre}, h('div', {class: 'd-cab'}, h('h2', {}, e.nombre), h('button', {class: 'secundario', onclick: () => d.close()}, 'Cerrar')),
-    pares([['Cédula', e.cedula], ['Carrera', e.carrera], ['Período académico', e.periodo], ['Sede', e.sede], ['Correo institucional', e.correoInstitucional], ['Correo personal', e.correoPersonal], ['Teléfono', e.telefono]]),
-    h('div', {class: 'acciones'}, tel ? h('a', {class: 'boton', target: '_blank', rel: 'noopener', href: enlaceWhatsApp(tel, saludo)}, 'WhatsApp') : h('span', {class: 'nota'}, 'Sin teléfono válido para WhatsApp.'),
-      correo ? h('a', {class: 'boton secundario', href: `mailto:${encodeURIComponent(correo).replace('%40', '@')}?subject=${encodeURIComponent('Tu proceso de titulación')}&body=${encodeURIComponent(saludo)}`}, 'Correo electrónico') : h('span', {class: 'nota'}, 'Sin correo registrado.')),
-    h('h3', {}, 'Última respuesta'), r ? pares([['Fecha', fechaLocal(r.fecha)], ['Estado declarado', K.ESTADOS[r.estado]], ['Modalidad', r.modalidad], ['Motivos', (r.motivos || []).join(', ')], ['Otro motivo', r.otroMotivo], ['Intención de culminar', r.intencion],
-      ...Object.keys(K.FECHAS).map(f => [K.etiquetaFecha(f, r.estado).replace('aprobaste tu', 'aprobó su').replace('tu incorporación', 'su incorporación'), r[f]]), ['Días de espera', e.espera ? `${e.espera.dias} (${e.espera.proceso.toLowerCase()})` : ''], ['Satisfacción', r.satisfaccion && Object.entries(r.satisfaccion).map(([k, v]) => `${K.ASPECTOS[k]}: ${v}`).join(' · ')], ['Recomendación', r.nps != null ? `${r.nps}/10` : ''], ['Debería mejorar', r.mejora], ['Observaciones', r.observaciones]]) : h('p', {class: 'nota'}, 'No ha respondido la encuesta.'),
-    h('form', {onsubmit: ev => { ev.preventDefault(); ocupado(boton, msg, guardar, x => error(x)); }}, h('h3', {}, 'Seguimiento'), h('div', {class: 'rejilla'}, campo('Estado de titulación', c.estado), campo('Etapa de recuperación', c.etapa), campo('Fecha de último contacto', c.ultimo), campo('Próximo contacto', c.proximo), campo('Responsable', c.responsable)),
+  const enlaceCorreo = correo && `mailto:${encodeURIComponent(correo).replace('%40', '@')}?subject=${encodeURIComponent('Tu proceso de titulación')}&body=${encodeURIComponent(saludo)}`;
+  const bloqueF = (titulo, ...hijos) => h('section', {class: 'f-bloque'}, h('h3', {}, titulo), hijos);
+  const escala = v => h('span', {class: 'f-nota', role: 'img', 'aria-label': `${v} de 5`}, [1, 2, 3, 4, 5].map(i => h('i', {class: i <= v ? 'si' : ''})), h('b', {}, v));
+  const avance = h('section', {class: 'f-avance', 'aria-label': 'Avance de titulación'}, h('div', {}, h('b', {}, K.RECUPERACION[e.recuperacion]), h('span', {}, `Etapa ${e.recuperacion} de 9`)),
+    h('div', {class: 'f-barra', 'aria-hidden': 'true'}, Object.keys(K.RECUPERACION).map(k => h('i', {class: k < e.recuperacion ? 'hecho' : Number(k) === e.recuperacion ? 'actual' : '', title: K.RECUPERACION[k]}))));
+  const vistas = {
+    Resumen: [h('div', {class: 'f-columnas'},
+      bloqueF('Contacto', dl([['Teléfono', telefonoLegible(e.telefono)], ['Correo institucional', e.correoInstitucional], ['Correo personal', e.correoPersonal]])),
+      bloqueF('Datos académicos', dl([['Carrera', e.carrera], ['Sede', e.sede], ['Período académico', e.periodo], ['Modalidad de titulación', e.modalidad]])),
+      bloqueF('Situación actual', dl([['Estado de titulación', e.estadoTexto], ['Días de espera', e.espera ? `${e.espera.dias} (${e.espera.proceso.toLowerCase()})` : 'No aplica'], ['Intención de culminar', e.intencion]]),
+        e.motivos.length > 0 && h('div', {}, h('p', {class: 'nota'}, 'Pendientes declarados'), h('ul', {class: 'f-lista'}, e.motivos.map(m => h('li', {}, m))))),
+      bloqueF('Seguimiento', dl([['Responsable', s.responsable], ['Último contacto', s.ultimoContacto], ['Próximo contacto', s.proximoContacto], ['Observaciones', s.observaciones]])))],
+    Encuesta: [r ? h('div', {class: 'f-columnas'},
+      bloqueF('Respuesta', pares([['Fecha', fechaLocal(r.fecha)], ['Estado declarado', K.ESTADOS[r.estado]], ['Modalidad', r.modalidad], ['Motivos', (r.motivos || []).join(', ')], ['Otro motivo', r.otroMotivo], ['Intención de culminar', r.intencion],
+        ...Object.keys(K.FECHAS).map(f => [K.etiquetaFecha(f, r.estado).replace('aprobaste tu', 'aprobó su').replace('tu incorporación', 'su incorporación'), r[f]])])),
+      (r.satisfaccion || r.nps != null) && bloqueF('Satisfacción', h('dl', {class: 'f-notas'}, Object.entries(r.satisfaccion || {}).map(([k, v]) => h('div', {}, h('dt', {}, K.ASPECTOS[k]), h('dd', {}, escala(v)))), r.nps != null && h('div', {}, h('dt', {}, 'Recomendaría el instituto'), h('dd', {}, h('b', {}, `${r.nps}/10`))))),
+      (r.mejora || r.observaciones) && bloqueF('Comentarios', pares([['Debería mejorar', r.mejora], ['Observaciones', r.observaciones]])))
+      : h('p', {class: 'vacio'}, 'Todavía no ha respondido la encuesta.')],
+    Seguimiento: [h('form', {onsubmit: ev => { ev.preventDefault(); ocupado(boton, msg, guardar, x => error(x)); }}, h('div', {class: 'rejilla'}, campo('Estado de titulación', c.estado), campo('Etapa de recuperación', c.etapa), campo('Fecha de último contacto', c.ultimo), campo('Próximo contacto', c.proximo), campo('Responsable', c.responsable)),
       h('datalist', {id: 'responsables'}, [...new Set(lista.map(x => x.s.responsable).filter(Boolean))].map(x => h('option', {value: x}))), campo('Observaciones administrativas', c.obs), campo('Registrar una gestión en el historial (opcional)', c.nota), msg, h('div', {class: 'acciones'}, boton)),
-    h('h3', {}, 'Historial'), hist,
-    h('details', {}, h('summary', {}, 'Eliminar estudiante'), h('p', {}, 'Borra su ficha, respuestas, seguimiento e historial de Firebase. No se puede deshacer.'), h('button', {class: 'peligro', onclick: ev => { if (confirm(`¿Eliminar definitivamente todos los datos de ${e.nombre}?`)) ocupado(ev.currentTarget, msg, async () => { await api.eliminar(cedula, datos); await traer(); d.close(); mostrar(); }, x => error(x)); }}, 'Eliminar definitivamente')));
+      h('details', {}, h('summary', {}, 'Eliminar estudiante'), h('p', {}, 'Borra su ficha, respuestas, seguimiento e historial de Firebase. No se puede deshacer.'), h('button', {class: 'peligro', onclick: ev => { if (confirm(`¿Eliminar definitivamente todos los datos de ${nombre}?`)) ocupado(ev.currentTarget, msg, async () => { await api.eliminar(cedula, datos); await traer(); d.close(); mostrar(); }, x => error(x)); }}, 'Eliminar definitivamente'))],
+    Historial: [hist]
+  };
+  const hojas = Object.entries(vistas).map(([t, x]) => h('div', {class: 'f-hoja', id: 'f-' + t, role: 'tabpanel', 'aria-labelledby': 'ft-' + t, hidden: t !== 'Resumen'}, h('h2', {class: 'f-solo-papel'}, t), x));
+  const pestanas = Object.keys(vistas).map((t, i, todas) => h('button', {type: 'button', role: 'tab', id: 'ft-' + t, 'aria-controls': 'f-' + t, 'aria-selected': String(!i), tabindex: i ? -1 : 0, onclick: () => elegir(i), onkeydown: ev => {
+    const n = {ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: todas.length - 1}[ev.key];
+    if (n != null) { ev.preventDefault(); elegir((n + todas.length) % todas.length, true); }
+  }}, t));
+  const elegir = (n, foco) => { pestanas.forEach((b, i) => { b.setAttribute('aria-selected', String(i === n)); b.tabIndex = i === n ? 0 : -1; hojas[i].hidden = i !== n; }); if (foco) pestanas[n].focus(); };
+  const d = h('dialog', {class: 'f-ficha', 'aria-label': 'Ficha de ' + nombre},
+    h('div', {class: 'f-solo-papel f-membrete'}, h('img', {src: '../logo.svg', alt: 'Universitario Japón'}), h('span', {}, `Ficha del estudiante · ${K.hoy()}`)),
+    h('div', {class: 'f-cabecera'}, h('span', {class: 'f-inicial', 'aria-hidden': 'true'}, iniciales.toUpperCase()), h('div', {class: 'f-quien'}, h('h2', {}, nombre), h('p', {}, ['C.I. ' + e.cedula, e.carrera, e.sede, e.periodo].filter(Boolean).join('  ·  '))),
+      h('button', {class: 'f-cerrar', type: 'button', 'aria-label': 'Cerrar ficha', onclick: () => d.close()}, '×')),
+    h('div', {class: 'f-cuerpo'}, avance,
+      h('div', {class: 'acciones f-acciones'}, tel ? h('a', {class: 'boton', target: '_blank', rel: 'noopener', href: enlaceWhatsApp(tel, saludo)}, 'WhatsApp') : h('span', {class: 'nota'}, 'Sin teléfono válido para WhatsApp.'),
+        correo ? h('a', {class: 'boton secundario', href: enlaceCorreo}, 'Enviar correo') : h('span', {class: 'nota'}, 'Sin correo registrado.'), h('button', {type: 'button', class: 'secundario', onclick: () => print()}, 'Imprimir o guardar PDF')),
+      h('div', {class: 'f-pestanas', role: 'tablist', 'aria-label': 'Secciones de la ficha'}, pestanas), hojas));
   async function guardar() {
     const cambios = {}, detalle = [], poner = (k, v, t, txt = v) => { if ((s[k] ?? '') !== v) { cambios[k] = v; detalle.push(`${t}: ${txt || 'sin dato'}`); } };
     const est = Number(c.estado.value) || null, etapa = Number(c.etapa.value);
