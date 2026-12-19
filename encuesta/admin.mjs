@@ -1,17 +1,18 @@
 import * as K from './catalogo.mjs?v=13';
 import {h, selector, campo, tabla, aviso, ocupado, telefonoWhatsApp, enlaceWhatsApp} from './ui.mjs';
-import {unir, filtrar, calcular, fechaLocal, REQ} from './indicadores.mjs?v=17';
-import {CURSOS, EJES, ESTADO_CURSO, esMatriz, leerMatriz, sumar} from './matriz.mjs?v=17';
-import {vistaIndicadores} from './vista-indicadores.mjs?v=17';
+import {unir, filtrar, calcular, fechaLocal, REQ} from './indicadores.mjs?v=18';
+import {CURSOS, EJES, ESTADO_CURSO, leerMatriz, sumar} from './matriz.mjs?v=17';
+import {TIPOS, SITUACION, tipoArchivo, leerMatriculas, matriculasDe, leerIes, leerDocentes, igualPlano} from './archivos.mjs?v=18';
+import {vistaIndicadores} from './vista-indicadores.mjs?v=18';
 import {PERIODO_ACTUAL} from './config.js';
-import {validarImportacion, filaEncabezado, CAMPOS, NIVEL_TITULACION} from './validar-importacion.mjs?v=17';
-import {HOJAS, libro, plantilla} from './exportar.mjs?v=17';
+import {validarImportacion, filaEncabezado, CAMPOS, NIVEL_TITULACION} from './validar-importacion.mjs?v=18';
+import {HOJAS, libro, plantilla} from './exportar.mjs?v=18';
 import {generarClave, huellaDeClave, claveConFormato} from './cripto.mjs';
 import {fusionar, cuerpo, puedeSerExtranjero} from './novedades.mjs?v=13';
 import {bloqueReglas} from './reglas.mjs';
 import {leerCopia, guardarCopia, borrarCopia} from './cache.mjs';
 const vista = document.getElementById('vista'), sesion = document.getElementById('sesion');
-const firebase = () => Promise.all([import('./firebase.mjs'), import('./datos.mjs?v=17')]).then(([f, d]) => ({...f, ...d}));
+const firebase = () => Promise.all([import('./firebase.mjs'), import('./datos.mjs?v=18')]).then(([f, d]) => ({...f, ...d}));
 let api = null, clave = '', datos = null, lista = [], filtros = {}, seccion = 'indicadores', error = e => e.message, reposo;
 const REGLAS_URL = 'https://console.firebase.google.com/project/japon-49890/firestore/rules';
 const MINUTOS = 20;
@@ -148,12 +149,12 @@ function barraFiltros() {
   const sel = (k, t, pares) => campo(t, selector({onchange: e => pon(k, e.target.value)}, pares, 'Todos', filtros[k]));
   const inp = (k, t, a) => campo(t, h('input', {...a, value: filtros[k] || '', oninput: e => pon(k, e.target.value)}));
   const propio = x => [x, x];
-  const extra = ['periodo', 'sede', 'nivel', 'modalidad', 'carpeta', 'practicas', 'vinculacion', 'ingles', 'ejes', 'niveles', 'listo', 'falta', 'respondio', 'invitado', 'requisito', 'intencion', 'recuperacion', 'desde', 'hasta', 'dias', 'contacto'].some(k => filtros[k]);
+  const extra = ['periodo', 'sede', 'nivel', 'modalidad', 'carpeta', 'practicas', 'vinculacion', 'ingles', 'ejes', 'niveles', 'situacion', 'saldo', 'listo', 'falta', 'respondio', 'invitado', 'requisito', 'intencion', 'recuperacion', 'desde', 'hasta', 'dias', 'contacto'].some(k => filtros[k]);
   const fase = [['completo', 'Cumple'], ['no', 'No cumple'], ['proceso', 'En proceso'], ['cero', 'Sin avance o reprobado'], ['sin', 'Sin dato']];
   contar();
   return h('section', {class: 'panel filtros', 'aria-label': 'Filtros'}, h('div', {class: 'rejilla'},
     inp('texto', 'Buscar', {type: 'search', placeholder: 'Nombre, cédula o pasaporte'}), sel('carrera', 'Carrera', unicos('carrera')), sel('estado', 'Estado de titulación', [['sin', 'Sin información'], ...Object.entries(K.ESTADOS)])),
-  h('details', {open: extra}, h('summary', {}, 'Más filtros'), h('div', {class: 'rejilla'}, sel('periodo', 'Período académico', unicos('periodo')), sel('sede', 'Sede', unicos('sede')), sel('nivel', 'Nivel', unicos('nivel')), sel('listo', 'Listo para titularse', [['si', 'Sí'], ['no', 'No, le falta algo']]), sel('falta', 'Le falta solo', Object.entries(REQ)), sel('niveles', 'Malla aprobada', fase), sel('practicas', 'Prácticas (240 h)', fase), sel('vinculacion', 'Vinculación (96 h)', fase), sel('ingles', 'Inglés B1', fase), sel('ejes', 'Ejes transversales', fase), sel('carpeta', 'Carpeta', [['completo', 'Entregada'], ['no', 'Pendiente'], ...(filtros.carpeta === 'cero' ? [['cero', 'Pendiente']] : [])]),
+  h('details', {open: extra}, h('summary', {}, 'Más filtros'), h('div', {class: 'rejilla'}, sel('periodo', 'Período académico', unicos('periodo')), sel('sede', 'Sede', unicos('sede')), sel('nivel', 'Nivel', unicos('nivel')), sel('situacion', 'Matrícula', Object.entries(SITUACION)), sel('saldo', 'Saldo', [['si', 'Con saldo pendiente']]), sel('listo', 'Listo para titularse', [['si', 'Sí'], ['no', 'No, le falta algo']]), sel('falta', 'Le falta solo', Object.entries(REQ)), sel('niveles', 'Malla aprobada', fase), sel('practicas', 'Prácticas (240 h)', fase), sel('vinculacion', 'Vinculación (96 h)', fase), sel('ingles', 'Inglés B1', fase), sel('ejes', 'Ejes transversales', fase), sel('carpeta', 'Carpeta', [['completo', 'Entregada'], ['no', 'Pendiente'], ...(filtros.carpeta === 'cero' ? [['cero', 'Pendiente']] : [])]),
     sel('modalidad', 'Modalidad', [['con', 'Con modalidad'], ['sin', 'Sin modalidad'], ...K.MODALIDADES.map(propio)]), sel('respondio', 'Encuesta', [['si', 'Respondió'], ['no', 'No ha respondido']]), sel('invitado', 'Invitación', [['si', 'Invitado por correo']]), sel('requisito', 'Requisito pendiente', K.REQUISITOS.map(propio)),
     sel('intencion', 'Intención de culminar', K.INTENCIONES.map(propio)), sel('recuperacion', 'Etapa de recuperación', Object.entries(K.RECUPERACION)), inp('desde', 'Respondió desde', {type: 'date'}), inp('hasta', 'Respondió hasta', {type: 'date'}), inp('dias', 'Días de espera, mínimo', {type: 'number', min: 0}),
     h('label', {class: 'marca'}, h('input', {type: 'checkbox', checked: !!filtros.contacto, onchange: e => pon('contacto', e.target.checked ? K.hoy() : '')}), h('span', {}, 'Contacto programado para hoy o vencido')))),
@@ -177,8 +178,8 @@ function verEstudiantes(l) {
   if (!l.length) return h('section', {class: 'panel'}, h('p', {}, 'Ningún estudiante coincide con los filtros.'));
   const paginas = Math.ceil(l.length / POR_PAGINA); pagina = Math.min(pagina, paginas - 1);
   const ir = n => { pagina = n; contenido(); };
-  return h('section', {class: 'panel'}, tabla(['Estudiante', 'Pendientes', 'Carrera', 'Nivel', 'Estado de titulación', 'Modalidad', 'Prácticas', 'Vinculación', 'Inglés', 'Ejes', 'Carpeta', 'Etapa', 'Espera', 'Próximo contacto', 'Responsable'], l.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA).map(e => [
-    h('button', {class: 'enlace', onclick: () => ficha(e.cedula)}, e.nombre, h('small', {}, e.documento, e.extranjero ? ' · extranjero' : '')), h('div', {class: 'col-pendientes'}, pendientesDe(e).some(x => !x.hecho) && h('b', {}, entero(pendientesDe(e).filter(x => !x.hecho).length)), h('button', {type: 'button', class: 'enlace', 'aria-label': 'Agregar pendiente a ' + propio(e.nombre), onclick: () => editarPendiente(e)}, '+ Agregar')), e.carrera, (e.nivel || '').replace('Nivel ', ''), e.estadoTexto, e.modalidad, horasCorto(e.practicas), horasCorto(e.vinculacion), inglesCorto(e), ejesCorto(e), e.s.carpeta ? 'Entregada' : 'Pendiente', K.RECUPERACION[e.recuperacion], e.espera ? `${e.espera.dias} días` : '', e.s.proximoContacto || '', e.s.responsable || ''])),
+  return h('section', {class: 'panel'}, tabla(['Estudiante', 'Pendientes', 'Carrera', 'Nivel', 'Matrícula', 'Estado de titulación', 'Modalidad', 'Prácticas', 'Vinculación', 'Inglés', 'Ejes', 'Carpeta', 'Etapa', 'Espera', 'Próximo contacto', 'Responsable'], l.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA).map(e => [
+    h('button', {class: 'enlace', onclick: () => ficha(e.cedula)}, e.nombre, h('small', {}, e.documento, e.extranjero ? ' · extranjero' : '')), h('div', {class: 'col-pendientes'}, pendientesDe(e).some(x => !x.hecho) && h('b', {}, entero(pendientesDe(e).filter(x => !x.hecho).length)), h('button', {type: 'button', class: 'enlace', 'aria-label': 'Agregar pendiente a ' + propio(e.nombre), onclick: () => editarPendiente(e)}, '+ Agregar')), e.carrera, (e.nivel || '').replace('Nivel ', ''), e.situacion === 'sin' ? '' : SITUACION[e.situacion], e.estadoTexto, e.modalidad, horasCorto(e.practicas), horasCorto(e.vinculacion), inglesCorto(e), ejesCorto(e), e.s.carpeta ? 'Entregada' : 'Pendiente', K.RECUPERACION[e.recuperacion], e.espera ? `${e.espera.dias} días` : '', e.s.proximoContacto || '', e.s.responsable || ''])),
   paginas > 1 && h('div', {class: 'acciones'}, h('button', {class: 'secundario', disabled: !pagina, onclick: () => ir(pagina - 1)}, 'Anterior'), h('span', {}, `Página ${pagina + 1} de ${paginas}`), h('button', {class: 'secundario', disabled: pagina === paginas - 1, onclick: () => ir(pagina + 1)}, 'Siguiente')));
 }
 
@@ -219,11 +220,11 @@ function ficha(cedula) {
   const vistas = {
     Resumen: [pend.length > 0 && h('section', {class: 'f-pendientes'}, h('h3', {}, `Pendientes (${pend.length})`), h('ul', {}, pend.map(({x, f}) => h('li', {}, f.caja, h('div', {}, f.texto, x.limite && h('small', {}, x.limite < K.hoy() ? `Vencido: ${x.limite}` : `Hasta ${x.limite}`), f.msg))))), h('div', {class: 'f-columnas'},
       bloqueF('Contacto', dl([['Teléfono', telefonoLegible(e.telefono)], ['Correo institucional', e.correoInstitucional], ['Correo personal', e.correoPersonal]])),
-      bloqueF('Datos académicos', dl([['Carrera', e.carrera], ['Sede', e.sede], ['Período académico', e.periodo], ['Nivel de inscripción', e.nivel], ['Niveles aprobados', niveles], ['Modalidad de titulación', e.modalidad]])),
+      bloqueF('Datos académicos', dl([['Carrera', e.carrera], ['Sede', e.sede], ['Período académico', e.periodo], ['Nivel de inscripción', e.nivel], ['Matrícula', e.situacion === 'sin' ? '' : `${SITUACION[e.situacion]} (${e.periodoMatriz})`], ...(e.matricula ? [['Sección y coordinación', [e.matricula.seccion, e.matricula.coordinacion, e.matricula.paralelo && 'paralelo ' + e.matricula.paralelo].filter(Boolean).join(' · ')]] : []), ...(e.ies?.segunda || e.ies?.tercera ? [['Materias repetidas', [e.ies.segunda && `${e.ies.segunda} en segunda matrícula`, e.ies.tercera && `${e.ies.tercera} en tercera`].filter(Boolean).join(', ')]] : []), ['Niveles aprobados', niveles], ['Modalidad de titulación', e.modalidad]])),
       bloqueF('Requisitos', dl([['Prácticas preprofesionales', horas(e.practicas)], ['Vinculación con la sociedad', horas(e.vinculacion)], ['Inglés (B1)', e.ingles.fase !== 'sin' && h('span', {}, e.ingles.fase === 'completo' ? cumple('B1 aprobado') : e.ingles.nivel ? `Aprobado hasta ${e.ingles.nivel}` : e.ingles.cursa ? '' : 'Reprobado', e.ingles.fase !== 'completo' && e.ingles.cursa && h('small', {class: 'f-linea'}, `Cursando ${e.ingles.cursa}`))],
         ['Ejes transversales', e.ejes.fase !== 'sin' && h('span', {}, EJES.map(k => { const x = e.cursos?.[k]?.e; return h('span', {class: 'f-linea' + (x === 'aprobado' ? ' cumple' : '')}, `${x === 'aprobado' ? '✓ ' : ''}${CURSOS[k]}${x === 'aprobado' ? '' : `: ${(ESTADO_CURSO[x] ?? 'sin dato').toLowerCase()}`}`); }))],
         ['Práctica laboral I y II', e.cursos?.practica && ESTADO_CURSO[e.cursos.practica.e]], ['Curso de titulación', e.titulacion && `${e.titulacion.nombre}: ${ESTADO_CURSO[e.titulacion.estado].toLowerCase()}`], ['Carpeta de graduación', s.carpeta ? h('span', {class: 'cumple'}, `✓ Entregada el ${s.carpeta}`) : 'Pendiente de entrega']])),
-      bloqueF('Situación actual', dl([['Estado de titulación', e.estadoTexto], ['Días de espera', e.espera ? `${e.espera.dias} (${e.espera.proceso.toLowerCase()})` : 'No aplica'], ['Intención de culminar', e.intencion]]),
+      bloqueF('Situación actual', dl([['Estado de titulación', e.estadoTexto], ['Días de espera', e.espera ? `${e.espera.dias} (${e.espera.proceso.toLowerCase()})` : 'No aplica'], ['Intención de culminar', e.intencion], ...(e.matricula ? [['Saldo', e.matricula.saldo ? `Tenía saldo pendiente en la matriz ${e.matricula.periodo}` : 'Sin saldo']] : [])]),
         e.motivos.length > 0 && h('div', {}, h('p', {class: 'nota'}, 'Pendientes declarados'), h('ul', {class: 'f-lista'}, e.motivos.map(m => h('li', {}, m))))),
       bloqueF('Seguimiento', dl([['Responsable', s.responsable], ['Último contacto', s.ultimoContacto], ['Próximo contacto', s.proximoContacto], ['Invitación a la encuesta', s.invitado], ['Observaciones', s.observaciones]])))],
     Encuesta: [r ? h('div', {class: 'f-columnas'},
@@ -233,7 +234,7 @@ function ficha(cedula) {
       (r.mejora || r.observaciones) && bloqueF('Comentarios', pares([['Debería mejorar', r.mejora], ['Observaciones', r.observaciones]])))
       : h('p', {class: 'vacio'}, 'Todavía no ha respondido la encuesta.')],
     Seguimiento: [h('form', {onsubmit: ev => { ev.preventDefault(); ocupado(boton, msg, guardar, x => error(x)); }}, h('div', {class: 'rejilla f-titulacion'}, campo('Tipo de titulación', c.modalidad), h('label', {class: 'marca'}, c.carpeta, h('span', {}, 'Entregó la carpeta de graduación')), carpetaCampo), h('div', {class: 'rejilla'}, campo('Estado de titulación', c.estado), campo('Etapa de recuperación', c.etapa), campo('Fecha de último contacto', c.ultimo), campo('Próximo contacto', c.proximo), campo('Responsable', c.responsable)),
-      h('datalist', {id: 'responsables'}, [...new Set(lista.map(x => x.s.responsable).filter(Boolean))].map(x => h('option', {value: x}))), campo('Observaciones administrativas', c.obs), campo('Registrar una gestión en el historial (opcional)', c.nota), msg, h('div', {class: 'acciones'}, boton)),
+      h('datalist', {id: 'responsables'}, [...new Set([...lista.map(x => x.s.responsable).filter(Boolean), ...(datos.seguimiento.docentes?.lista ?? []).map(x => propio(x.nombre))])].map(x => h('option', {value: x}))), campo('Observaciones administrativas', c.obs), campo('Registrar una gestión en el historial (opcional)', c.nota), msg, h('div', {class: 'acciones'}, boton)),
       h('details', {}, h('summary', {}, 'Eliminar estudiante'), h('p', {}, 'Borra su ficha, respuestas, seguimiento e historial de Firebase. No se puede deshacer.'), h('button', {class: 'peligro', onclick: ev => { if (confirm(`¿Eliminar definitivamente todos los datos de ${nombre}?`)) ocupado(ev.currentTarget, msg, async () => { await api.eliminar(cedula, datos); await traer(); d.close(); mostrar(); }, x => error(x)); }}, 'Eliminar definitivamente'))],
     Historial: [hist]
   };
@@ -414,9 +415,11 @@ export async function leerArchivo(f) {
   const b = await f.arrayBuffer(); let w;
   if (/\.csv$/i.test(f.name)) { let t; try { t = new TextDecoder('utf-8', {fatal: true}).decode(b); } catch { t = new TextDecoder('windows-1252').decode(b); } w = XLSX.read(t, {type: 'string', raw: true}); }
   else try { w = XLSX.read(b, {type: 'array'}); } catch { throw new Error('El archivo está dañado o no es un Excel'); }
-  const hoja = w.Sheets[w.SheetNames[0]], inicio = filaEncabezado(XLSX.utils.sheet_to_json(hoja, {header: 1, defval: '', raw: false, blankrows: true}));
-  return XLSX.utils.sheet_to_json(hoja, {defval: '', raw: false, range: inicio}).map(x => Object.defineProperty(x, '__archivo', {value: f.name}));
+  const hoja = w.Sheets[w.SheetNames[0]], cruda = XLSX.utils.sheet_to_json(hoja, {header: 1, defval: '', raw: false, blankrows: true}), inicio = filaEncabezado(cruda);
+  const titulo = cruda.slice(0, inicio).flat().join(' ').match(/\b(20\d\d)\s*-\s*0?(\d)\b/);
+  return Object.assign(XLSX.utils.sheet_to_json(hoja, {defval: '', raw: false, range: inicio}).map(x => Object.defineProperty(x, '__archivo', {value: f.name})), {periodo: titulo ? `${titulo[1]}-${titulo[2]}` : ''});
 }
+const leerDocentesDe = l => leerDocentes(l.flatMap(a => a.filas));
 let archivos = []; // {nombre, clave, filas, error}: se conservan al cambiar de sección
 function verImportar() {
   const msg = aviso0(), res = h('div', {class: 'detalle'}), listado = h('div', {class: 'detalle'}), archivo = h('input', {type: 'file', accept: '.xlsx,.xls,.csv', multiple: true, class: 'oculto', id: 'archivos'});
@@ -430,7 +433,8 @@ function verImportar() {
       const a = {nombre: f.name, clave, filas: [], error: ''}; archivos.push(a);
       try {
         a.filas = await leerArchivo(f);
-        if (a.matriz = esMatriz(a.filas)) continue;
+        if ((a.tipo = tipoArchivo(a.filas)) === 'matricula' && !a.filas.periodo) throw new Error('No dice el período en la primera fila; súbelo sin modificar');
+        if (a.tipo !== 'estudiantes') continue;
         const {faltan, filas} = validarImportacion(a.filas);
         if (faltan.length) throw new Error(`Faltan columnas: ${faltan.join(', ')}`);
         if (!filas.length) throw new Error('No tiene filas con datos');
@@ -443,45 +447,65 @@ function verImportar() {
   function vistaPrevia() {
     res.replaceChildren(); listado.replaceChildren();
     if (!archivos.length) return;
-    const filas = archivos.filter(a => !a.matriz).flatMap(a => a.filas), varios = archivos.length > 1, matrices = archivos.filter(a => a.matriz);
-    const v = filas.length ? validarImportacion(filas, datos.perfiles, {periodo: periodo.value, exigirNivel: true, extranjeros: novedades().extranjeros}) : {filas: []};
-    const de = (a, f) => validarImportacion(a.filas, {}, {exigirNivel: true, extranjeros: novedades().extranjeros}).filas.filter(f).length;
+    const deTipo = t => archivos.filter(a => a.tipo === t && !a.error), filas = deTipo('estudiantes').flatMap(a => a.filas), varios = archivos.length > 1, matrices = deTipo('cursos');
+    const opciones = {periodo: periodo.value, exigirNivel: true, extranjeros: novedades().extranjeros};
+    const v = filas.length ? validarImportacion(filas, datos.perfiles, opciones) : {filas: []};
+    // Los matriculados en 4.º que no están en el panel ni en los reportes de malla se agregan desde la matriz por período.
+    const mats = deTipo('matricula').flatMap(a => leerMatriculas(a.filas, a.filas.periodo)), ultimo = mats.reduce((m, x) => x.matricula.periodo > m ? x.matricula.periodo : m, '');
+    const yaEstan = {...Object.fromEntries(Object.entries(datos.perfiles).filter(([, p]) => p.nivel === NIVEL_TITULACION)), ...Object.fromEntries(v.filas.filter(x => x.registro.nivel === NIVEL_TITULACION).map(x => [x.registro.cedula, x.registro]))};
+    const cuartos = mats.filter(x => x.matricula.periodo === ultimo && x.matricula.nivel === NIVEL_TITULACION && !x.matricula.retirado), conocidos = new Set(cuartos.filter(x => x.doc && Object.keys(matriculasDe([x], yaEstan)).length));
+    const porAgregar = [...new Map(cuartos.filter(x => !conocidos.has(x)).map(x => [x.doc || `${x.fila.Apellidos} ${x.fila.Nombres}`, x.fila])).values()]; // la misma matriz puede venir dos veces
+    const agregados = porAgregar.length ? validarImportacion(porAgregar, datos.perfiles, opciones).filas : []; v.filas = [...v.filas, ...agregados];
+    const de = (a, f) => validarImportacion(a.filas, {}, opciones).filas.filter(f).length;
     // Cursos de quienes ya están en titulación y de quienes entran con estos mismos archivos.
     const enTit = Object.fromEntries([...Object.values(datos.perfiles).filter(p => p.nivel === NIVEL_TITULACION), ...v.filas.filter(x => (x.tipo === 'nuevo' || x.tipo === 'actualiza') && x.registro.nivel === NIVEL_TITULACION).map(x => x.registro)].map(p => [p.cedula, p]));
     for (const x of v.filas) if (x.tipo === 'omitido' && !v.filas.some(y => y !== x && y.registro.cedula === x.registro.cedula && y.registro.nivel === NIVEL_TITULACION)) delete enTit[x.registro.cedula];
     const leidas = matrices.map(a => leerMatriz(a.filas, enTit)), porEst = {};
     for (const m of leidas) for (const [c, k] of Object.entries(m.por)) porEst[c] = sumar(porEst[c], k);
+    const deMat = matriculasDe(mats, enTit), deIes = Object.assign({}, ...deTipo('ies').map(a => leerIes(a.filas, enTit))), docentes = leerDocentesDe(deTipo('docentes'));
     const claveCursos = c => JSON.stringify(Object.keys(CURSOS).map(k => c?.[k] ? [c[k].e, c[k].f] : 0));
-    const cursos = Object.entries(porEst).map(([cedula, k]) => ({cedula, cursos: sumar(datos.perfiles[cedula]?.cursos, k)})).filter(x => claveCursos(x.cursos) !== claveCursos(datos.perfiles[x.cedula]?.cursos));
-    listado.replaceChildren(h('h3', {}, varios ? `${archivos.length} archivos` : '1 archivo'), tabla(['Archivo', 'Tipo', 'De nivel 4', 'No se usan', 'Resultado', ''], archivos.map(a => [h('span', {class: 'nombre-archivo'}, a.nombre), a.error ? '' : a.matriz ? 'Matriz de cursos' : 'Estudiantes', a.error ? '' : a.matriz ? entero(Object.keys(leidas[matrices.indexOf(a)].por).length) : entero(de(a, x => x.registro.nivel === NIVEL_TITULACION)), a.error ? '' : a.matriz ? entero(leidas[matrices.indexOf(a)].personas - Object.keys(leidas[matrices.indexOf(a)].por).length) : entero(de(a, x => x.tipo === 'omitido')),
+    const extras = [...new Set([porEst, deMat, deIes].flatMap(o => Object.keys(o)))].map(cedula => {
+      const p = datos.perfiles[cedula], x = {cedula}, c = porEst[cedula] && sumar(p?.cursos, porEst[cedula]);
+      if (c && claveCursos(c) !== claveCursos(p?.cursos)) x.cursos = c;
+      if (deMat[cedula] && !igualPlano(deMat[cedula], p?.matricula)) x.matricula = deMat[cedula];
+      if (deIes[cedula] && !igualPlano(deIes[cedula], p?.ies)) x.ies = deIes[cedula];
+      return x;
+    }).filter(x => Object.keys(x).length > 1);
+    const guardados = datos.seguimiento.docentes?.lista ?? [], nuevosDocentes = docentes.length && JSON.stringify(docentes.map(d => [d.nombre, d.correo, d.carrera])) !== JSON.stringify(guardados.map(d => [d.nombre, d.correo, d.carrera])) ? docentes : null;
+    const usa = a => a.tipo === 'docentes' ? leerDocentes(a.filas).length : a.tipo === 'cursos' ? Object.keys(leidas[matrices.indexOf(a)].por).length : a.tipo === 'ies' ? Object.keys(leerIes(a.filas, enTit)).length : a.tipo === 'matricula' ? Object.keys(matriculasDe(leerMatriculas(a.filas, a.filas.periodo), enTit)).length : de(a, x => x.registro.nivel === NIVEL_TITULACION);
+    const resto = a => a.tipo === 'estudiantes' ? de(a, x => x.tipo === 'omitido') : a.tipo === 'cursos' ? leidas[matrices.indexOf(a)].personas - usa(a) : a.tipo === 'docentes' ? 0 : a.filas.length - usa(a);
+    listado.replaceChildren(h('h3', {}, varios ? `${archivos.length} archivos` : '1 archivo'), tabla(['Archivo', 'Tipo', 'Se usan', 'No se usan', 'Resultado', ''], archivos.map(a => [h('span', {class: 'nombre-archivo'}, a.nombre), a.error ? '' : TIPOS[a.tipo] + (a.filas.periodo ? ` ${a.filas.periodo}` : ''), a.error ? '' : entero(usa(a)), a.error ? '' : entero(resto(a)),
       a.error ? h('span', {class: 'etiqueta error'}, 'No se usará. ' + a.error) : h('span', {class: 'cumple'}, '✓ Leído'), h('button', {type: 'button', class: 'enlace', 'aria-label': 'Quitar ' + a.nombre, onclick: () => { if (trabajando) return; archivos = archivos.filter(x => x !== a); vistaPrevia(); }}, 'Quitar')])));
-    if (!v.filas.length && !matrices.length) return;
+    if (!archivos.some(a => !a.error)) return;
     const n = t => v.filas.filter(x => x.tipo === t).length, T = {nuevo: 'Nuevo', actualiza: 'Actualiza', igual: 'Sin cambios', duplicado: 'Duplicado', omitido: 'Otro nivel, no se carga', error: 'Error'};
     const boton = h('button', {}), prog = h('progress', {hidden: true});
     // Quien aparece en nivel 4 en algún archivo se queda, aunque en otro figure con un nivel distinto.
     const deNivel = new Set(v.filas.filter(x => x.registro.nivel === NIVEL_TITULACION).map(x => x.registro.cedula));
-    const sobran = [...new Set(v.filas.filter(x => x.tipo === 'omitido' && datos.perfiles[x.registro.cedula]).map(x => x.registro.cedula))].filter(c => !deNivel.has(c)), quitar = h('input', {type: 'checkbox', checked: true});
+    const sobran = [...new Set(v.filas.filter(x => x.tipo === 'omitido' && datos.perfiles[x.registro.cedula]).map(x => x.registro.cedula))]
+      .filter(c => !deNivel.has(c) && (deMat[c] ?? datos.perfiles[c].matricula)?.nivel !== NIVEL_TITULACION), quitar = h('input', {type: 'checkbox', checked: true});
     const nov = fusionar(novedades().lista, v.filas, K.hoy());
     const x = v.filas.filter(x => x.tipo === 'nuevo' || x.tipo === 'actualiza').map(x => x.registro), salen = () => quitar.checked ? sobran : [];
-    const rotulo = () => { const k = x.length, q = salen().length; boton.textContent = k && q ? `Guardar ${entero(k)} y quitar ${entero(q)}` : k ? `Guardar ${entero(k)} ${k === 1 ? 'estudiante' : 'estudiantes'}` : q ? `Quitar ${entero(q)} ${q === 1 ? 'estudiante' : 'estudiantes'}` : cursos.length ? `Guardar cursos de ${entero(cursos.length)} ${cursos.length === 1 ? 'estudiante' : 'estudiantes'}` : nov.cambios ? 'Guardar novedades de cédula' : 'No hay nada que guardar'; boton.disabled = !k && !q && !cursos.length && !nov.cambios; };
+    const rotulo = () => { const k = x.length, q = salen().length; boton.textContent = k && q ? `Guardar ${entero(k)} y quitar ${entero(q)}` : k ? `Guardar ${entero(k)} ${k === 1 ? 'estudiante' : 'estudiantes'}` : q ? `Quitar ${entero(q)} ${q === 1 ? 'estudiante' : 'estudiantes'}` : extras.length ? `Guardar datos de ${entero(extras.length)} ${extras.length === 1 ? 'estudiante' : 'estudiantes'}` : nuevosDocentes ? `Guardar ${entero(nuevosDocentes.length)} docentes` : nov.cambios ? 'Guardar novedades de cédula' : 'No hay nada que guardar'; boton.disabled = !k && !q && !extras.length && !nuevosDocentes && !nov.cambios; };
     quitar.onchange = rotulo; rotulo();
     boton.onclick = () => ocupado(boton, msg, async () => {
       const fuera = salen(); let hechos = 0, quitados = 0;
       if (fuera.length && !confirmarQuitar(fuera, 'de otros niveles')) return;
-      prog.hidden = false; prog.max = x.length + fuera.length + cursos.length; prog.value = 0; trabajando = archivo.disabled = true;
+      prog.hidden = false; prog.max = x.length + fuera.length + extras.length; prog.value = 0; trabajando = archivo.disabled = true;
       try {
         await api.importar(x, k => { hechos = k; prog.value = k; contarReposo(); });
         await api.quitar(fuera, datos, k => { quitados = k; prog.value = x.length + k; contarReposo(); });
-        await api.guardarCursos(cursos, k => { prog.value = x.length + fuera.length + k; contarReposo(); });
+        if (nuevosDocentes) await api.guardarDocentes(nuevosDocentes);
+        await api.completar(extras, k => { prog.value = x.length + fuera.length + k; contarReposo(); });
         if (nov.cambios) await api.guardarNovedades({...novedades(), lista: nov.lista});
         archivos = [];
       } catch (e) { throw new Error(`${error(e)} Se guardaron ${hechos} de ${x.length}${fuera.length ? ` y se quitaron ${quitados} de ${fuera.length}` : ''}. Pulsa otra vez el botón para continuar.`); } finally { prog.hidden = true; trabajando = archivo.disabled = false; await traer().catch(() => {}); if (archivos.length) queueMicrotask(vistaPrevia); }
-      mostrar(); aviso(document.getElementById('general'), [x.length && `${entero(x.length)} ${x.length === 1 ? 'estudiante guardado' : 'estudiantes guardados'} en Firebase.`, fuera.length && `${entero(fuera.length)} de otros niveles quitados.`, cursos.length && `Cursos de ${entero(cursos.length)} estudiantes actualizados.`, nov.nuevas && `${entero(nov.nuevas)} novedades de cédula registradas en «Novedades».`].filter(Boolean).join(' '));
+      mostrar(); aviso(document.getElementById('general'), [x.length && `${entero(x.length)} ${x.length === 1 ? 'estudiante guardado' : 'estudiantes guardados'} en Firebase.`, fuera.length && `${entero(fuera.length)} de otros niveles quitados.`, extras.length && `Datos académicos de ${entero(extras.length)} estudiantes actualizados.`, nuevosDocentes && `${entero(nuevosDocentes.length)} docentes guardados.`, nov.nuevas && `${entero(nov.nuevas)} novedades de cédula registradas en «Novedades».`].filter(Boolean).join(' '));
     }, e => error(e)).then(() => { if (!trabajando && boton.isConnected) rotulo(); });
     const orden = {error: 0, duplicado: 1, actualiza: 2, nuevo: 3, igual: 4, omitido: 5}, muestra = v.filas.filter(x => x.tipo !== 'omitido').sort((a, b) => orden[a.tipo] - orden[b.tipo]);
     const aprobaron = k => Object.values(porEst).filter(c => c[k]?.e === 'aprobado').length, ignorados = leidas.flatMap(m => m.sinUsar);
     res.replaceChildren(...[matrices.length > 0 && h('div', {class: 'detalle'}, h('h3', {}, 'Cursos de tus estudiantes de nivel 4'), Object.keys(enTit).length ? h('ul', {class: 'resumen'}, [[Object.keys(porEst).length, 'Con cursos útiles'], [aprobaron('b1'), 'Inglés B1 aprobado'], ...EJES.map(k => [aprobaron(k), CURSOS[k]]), [Object.values(porEst).filter(c => ['complexivo', 'articulo', 'proyecto'].some(k => c[k]?.e === 'aprobado')).length, 'Titulación aprobada']].map(([n, t]) => h('li', {}, h('b', {}, entero(n)), t))) : h('p', {class: 'aviso error'}, 'Primero sube el reporte «Alumnos que culminaron malla»: la matriz no dice quién es de nivel 4.'),
         ignorados.length > 0 && h('details', {}, h('summary', {}, `Ver los ${entero(ignorados.length)} cursos que no se usan`), tabla(['Curso', 'Matrículas'], ignorados))),
+      mats.length > 0 && h('div', {class: 'detalle'}, h('h3', {}, `Matrícula del período ${ultimo}`), h('ul', {class: 'resumen'}, [[Object.values(deMat).filter(m => m.nivel === NIVEL_TITULACION && m.periodo === ultimo && !m.retirado).length, 'Tus estudiantes matriculados en 4.º'], [agregados.filter(x => x.tipo === 'nuevo' || x.tipo === 'actualiza').length, 'De 4.º que faltaban y se agregan'], [Object.values(deMat).filter(m => m.saldo).length, 'Con saldo pendiente']].map(([n, t]) => h('li', {}, h('b', {}, entero(n)), t)))),
       h('h3', {}, 'Vista previa'), v.filas.length > 0 && h('ul', {class: 'resumen'}, Object.entries(T).map(([k, t]) => h('li', {class: k}, h('b', {}, entero(n(k))), t))),
       deNivel.size > 0 && h('p', {}, 'Nivel 4 por carrera: ' + [...v.filas.filter(x => x.registro.carrera && x.registro.nivel === NIVEL_TITULACION && x.tipo !== 'duplicado').reduce((m, x) => m.set(x.registro.carrera, (m.get(x.registro.carrera) || 0) + 1), new Map())].map(([c, k]) => `${c} (${entero(k)})`).join(', ')), x.length > 9000 && h('p', {class: 'aviso'}, 'Firebase gratuito admite 20 000 escrituras diarias y cada estudiante usa unas dos. Si se alcanza el límite, carga los mismos archivos al día siguiente para continuar.'),
       nov.nuevas > 0 && h('p', {class: 'aviso'}, `Hay ${entero(nov.nuevas)} ${nov.nuevas === 1 ? 'novedad' : 'novedades'} de cédula. Al guardar quedarán en «Novedades» para que puedas reportarlas.`),
@@ -489,7 +513,7 @@ function verImportar() {
       muestra.length > 0 && tabla(['Fila', 'Resultado', 'Cédula', 'Nombres', 'Apellidos', 'Carrera', 'Nivel', 'Período', 'Observación'], muestra.slice(0, 100).map(x => [varios ? h('span', {class: 'nombre-archivo'}, `${x.archivo} · ${x.fila}`) : x.fila, h('span', {class: 'etiqueta ' + x.tipo}, T[x.tipo]), x.registro.documento || x.registro.cedula, x.registro.nombres, x.registro.apellidos, x.registro.carrera, x.registro.nivel, x.registro.periodo, [...x.errores, ...x.avisos].join('. ')])), muestra.length > 100 && h('p', {class: 'nota'}, `Se muestran 100 de ${entero(muestra.length)} filas, primero las que tienen problemas.`)].filter(Boolean));
   }
   vistaPrevia();
-  return h('section', {class: 'panel'}, h('h2', {}, 'Importar estudiantes'), h('p', {}, 'Sube el reporte «Alumnos que culminaron malla» y la «Matriz de matriculados en cursos», sin modificarlos. El panel reconoce cuál es cada uno. Solo se cargan los estudiantes de nivel 4, que son los que están en titulación. Nada se guarda hasta que confirmes.'),
+  return h('section', {class: 'panel'}, h('h2', {}, 'Importar estudiantes'), h('p', {}, 'Sube los reportes del sistema académico sin modificarlos: alumnos que culminaron malla, matriz de cursos, matriz general por período, matriculados IES y docentes. El panel reconoce cada uno y toma solo lo necesario. Solo se cargan los estudiantes de nivel 4, que son los que están en titulación. Nada se guarda hasta que confirmes.'),
     campo('Período académico', periodo, 'Se aplica a los estudiantes cuyo archivo no trae período.'), h('div', {}, archivo, zona), msg, listado, res,
     h('details', {}, h('summary', {}, 'No tengo el reporte: usar una plantilla'), h('p', {}, 'Obligatorios: ' + CAMPOS.filter(c => c.obligatorio).map(c => c.nombre).join(', ') + ' y Nivel.'), h('div', {class: 'acciones'}, h('button', {type: 'button', class: 'secundario', onclick: () => XLSX.writeFile(plantilla(XLSX), 'plantilla-estudiantes.xlsx')}, 'Descargar plantilla Excel'), h('a', {class: 'boton secundario', href: 'plantilla-estudiantes.csv', download: true}, 'Plantilla CSV'))));
 }

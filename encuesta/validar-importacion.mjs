@@ -100,7 +100,7 @@ export function validarImportacion(filas, existentes = {}, {periodo = '', exigir
       vistos.set(r.cedula, {fila, archivo: f.__archivo || '', registro: r});
       const previo = existentes[r.cedula];
       if (previo) {
-        if (previo.cursos) r.cursos = previo.cursos; // los cursos vienen de otro archivo
+        for (const k of ['cursos', 'matricula', 'ies']) if (previo[k]) r[k] = previo[k]; // vienen de otros archivos
         for (const c of CAMPOS) if (!r[c.id]) r[c.id] = previo[c.id] || ''; // una celda vacía no borra lo registrado
         const cambian = CAMPOS.filter(c => r[c.id] !== (previo[c.id] || ''));
         tipo = cambian.length ? 'actualiza' : 'igual';

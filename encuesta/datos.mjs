@@ -164,12 +164,13 @@ export async function administracion(fs, db, claveTexto) {
     async guardarNovedades(x) {
       await fs.setDoc(boveda(COL.seguimiento, 'novedades'), {...x, cedula: 'novedades', actualizado: ahora()});
     },
-    // registros: [{cedula, cursos}]. Solo toca el expediente privado, así que admite lotes grandes.
-    async guardarCursos(registros, avance = () => {}) {
+    async guardarDocentes(lista) { await fs.setDoc(boveda(COL.seguimiento, 'docentes'), {cedula: 'docentes', lista, actualizado: ahora()}); },
+    // registros: [{cedula, cursos?, matricula?, ies?}]. Solo toca el expediente privado, así que admite lotes grandes.
+    async completar(registros, avance = () => {}) {
       let n = 0;
       for (const grupo of trozos(registros, 200)) {
         const b = fs.writeBatch(db);
-        for (const r of grupo) b.set(boveda(COL.perfiles, r.cedula), {cursos: r.cursos, actualizado: ahora()}, {merge: true});
+        for (const r of grupo) b.set(boveda(COL.perfiles, r.cedula), {...r, actualizado: ahora()}, {merge: true});
         await b.commit(); avance(n += grupo.length);
       }
     },

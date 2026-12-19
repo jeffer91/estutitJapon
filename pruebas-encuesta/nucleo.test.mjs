@@ -9,6 +9,7 @@ import {unir, calcular, filtrar, evolucion} from '../encuesta/indicadores.mjs';
 import {HOJAS, libro, plantilla} from '../encuesta/exportar.mjs';
 import * as K from '../encuesta/catalogo.mjs';
 import {clasificarCurso, esMatriz, leerMatriz, sumar} from '../encuesta/matriz.mjs';
+import {tipoArchivo, leerMatriculas, matriculasDe, leerIes, leerDocentes} from '../encuesta/archivos.mjs';
 import {fusionar, cuerpo, puedeSerExtranjero} from '../encuesta/novedades.mjs';
 import {createRequire} from 'node:module';
 const XLSX = createRequire(import.meta.url)('../encuesta/vendor/xlsx.full.min.js');
@@ -124,6 +125,19 @@ test('matriz de cursos: clasificación, lectura y suma', () => {
   assert.deepEqual([e('x').req.ingles, e('x').req.ejes, e('y').req.ingles, e('y').ingles.nivel, e('z').req.ingles], ['completo', 'cero', 'proceso', 'A2.2', 'sin']); assert.deepEqual(e('x').motivos, ['Ejes transversales']);
   assert.equal(e('y').modalidad, 'Proyecto experimental');
   const v = validarImportacion([{Cédula: '0102030400', Nombres: 'A', Apellidos: 'B', Carrera: 'C'}], {'0102030400': {cedula: '0102030400', cursos: {b1: 1}}}).filas[0]; assert.deepEqual(v.registro.cursos, {b1: 1});
+});
+test('reportes académicos: tipo, matrícula, IES y docentes', () => {
+  const m = (id, nivel, x = {}) => ({APELLIDOS: 'PAZ', NOMBRES: 'ANA', 'IDENTIFICACIÓN': id, CARRERA: 'X', NIVEL: nivel, SECCION: 'MATUTINA', 'COORDINACIÓN': 'COORDINACION QUITO - NORTE', PARALELO: 'A', 'TIPO MATRICULA': 'ORDINARIA', FORMALIZADO: 'SI', RETIRADO: 'NO', 'SALDO ': '0', 'SALDO _1': '0', 'CALLE PRINCIPAL': 'SECRETA', ETNIA: 'SECRETA', ...x});
+  const f = [m('102030400', '4TO NIVEL', {'SALDO _1': '114,50'}), m('1710034065', '3ER NIVEL'), m('1710034065', '4TO NIVEL'), m('', '4TO NIVEL'), {...m('', ''), APELLIDOS: '', NOMBRES: ''}];
+  const ies = [{NIVEL_ACADEMICO: '4TO NIVEL', NUM_MATERIAS_SEGUNDA_MATRICULA: '2', NUM_MATERIAS_TERCERA_MATRICULA: '0', IDENTIFICACION: '0102030400', ESTADO: 'APROBADO'}], doc = [{PRIMER_APELLIDO: 'LEON', SEGUNDO_APELLIDO: 'PAZ', NOMBRES: 'EVA', EMAIL_INSTITUCIONAL: 'E@X.EC', UNIDAD_ACADEMICA: 'Q', CARRERA: 'X', DIRECCION: 'SECRETA'}];
+  assert.deepEqual([f, ies, doc, [{Cédula: '1'}]].map(tipoArchivo), ['matricula', 'ies', 'docentes', 'estudiantes']);
+  const l = leerMatriculas(f, '2026-1'), d = matriculasDe(l, {'0102030400': {}, '1710034065': {}}); assert.equal(l.length, 4); assert.ok(!JSON.stringify([l, leerDocentes(doc)]).includes('SECRETA'));
+  assert.deepEqual(d['0102030400'], {periodo: '2026-1', nivel: 'Nivel 4', seccion: 'MATUTINA', coordinacion: 'QUITO - NORTE', paralelo: 'A', saldo: true, retirado: false}); assert.equal(d['1710034065'].nivel, 'Nivel 4');
+  assert.deepEqual(matriculasDe(l, {'0102030400': {matricula: {periodo: '2026-2'}}}), {}); assert.deepEqual(leerIes(ies, {'0102030400': {}})['0102030400'], {segunda: 2, tercera: 0, estado: 'APROBADO'});
+  assert.equal(validarImportacion(l.map(x => x.fila), {}, {exigirNivel: true}).filas.filter(x => x.tipo === 'nuevo').length, 2);
+  const e = (c, x) => ({...P(c, 'X'), ...x}), u = unir({perfiles: {a: e('a', {matricula: d['0102030400']}), b: e('b', {matricula: {...d['0102030400'], nivel: 'Nivel 3', saldo: false}}), c: e('c', {nivelesAprobados: 'I, IV'}), d: e('d', {nivelesAprobados: 'I, II'}), g: e('g', {matricula: {...d['0102030400'], periodo: '2025-2'}})}, respuestas: {}, seguimiento: {}});
+  assert.deepEqual(Object.fromEntries(u.map(x => [x.cedula, x.situacion])), {a: 'cuarto', b: 'otro', c: 'termino', d: 'fuera', g: 'fuera'}); assert.deepEqual(filtrar(u, {situacion: 'cuarto', saldo: 'si'}).map(x => x.cedula), ['a']);
+  assert.equal(unir({perfiles: {a: e('a', {})}, respuestas: {}, seguimiento: {}})[0].situacion, 'sin');
 });
 test('exportación: todas las hojas y ceros iniciales', () => {
   const d = D;
