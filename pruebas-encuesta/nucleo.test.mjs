@@ -10,6 +10,7 @@ import {HOJAS, libro, plantilla} from '../encuesta/exportar.mjs';
 import * as K from '../encuesta/catalogo.mjs';
 import {clasificarCurso, esMatriz, leerMatriz, sumar} from '../encuesta/matriz.mjs';
 import {tipoArchivo, leerMatriculas, matriculasDe, leerIes, leerDocentes} from '../encuesta/archivos.mjs';
+import {leerObservacion, leerMatrizTitulacion, revisionesDe} from '../encuesta/titulacion.mjs';
 import {fusionar, cuerpo, puedeSerExtranjero} from '../encuesta/novedades.mjs';
 import {createRequire} from 'node:module';
 const XLSX = createRequire(import.meta.url)('../encuesta/vendor/xlsx.full.min.js');
@@ -138,6 +139,18 @@ test('reportes académicos: tipo, matrícula, IES y docentes', () => {
   const e = (c, x) => ({...P(c, 'X'), ...x}), u = unir({perfiles: {a: e('a', {matricula: d['0102030400']}), b: e('b', {matricula: {...d['0102030400'], nivel: 'Nivel 3', saldo: false}}), c: e('c', {nivelesAprobados: 'I, IV'}), d: e('d', {nivelesAprobados: 'I, II'}), g: e('g', {matricula: {...d['0102030400'], periodo: '2025-2'}})}, respuestas: {}, seguimiento: {}});
   assert.deepEqual(Object.fromEntries(u.map(x => [x.cedula, x.situacion])), {a: 'cuarto', b: 'otro', c: 'termino', d: 'fuera', g: 'fuera'}); assert.deepEqual(filtrar(u, {situacion: 'cuarto', saldo: 'si'}).map(x => x.cedula), ['a']);
   assert.equal(unir({perfiles: {a: e('a', {})}, respuestas: {}, seguimiento: {}})[0].situacion, 'sin');
+});
+test('matriz manual de titulación: documentos, montos, temas por nombre', () => {
+  const o = leerObservacion('DEUDA 633,50. REPROBADAS: CULTURA FÍSICA, INGLÉS A2.2. FALTA: CERTIFICADO IIDOMAS, PRACTICAS PP PP CERTIFICADO NO ADEUDAR CERTIFICADO EJES TRNASVERSALES, DONCACION DEL LIBRO');
+  assert.deepEqual([o.faltan, o.materias, o.deuda], [['practicas', 'ejes', 'adeudar', 'idiomas', 'libro'], true, true]); assert.ok(!/633|50/.test(o.nota));
+  const l = t => { const x = leerObservacion(t); return [x.faltan.join(), x.materias, x.deuda]; };
+  assert.deepEqual(l('FALTA: CERTIFICADO IDIOMAS, CERTIFICADO NO ADEUDAR'), ['adeudar,idiomas', false, false]); assert.deepEqual(l('REPROBADA: PRACTICAS LABORALES II'), ['', true, false]); assert.deepEqual(l('FALTA: PRACTICAS PP DE SERVICIO COMUNITARIAS'), ['vinculacion', false, false]);
+  const b = {'APELLIDOS Y NOMBRES:': 'PAZ LEON ANA', CURSO: 'X', IDENTIFICACION: '102030400'};
+  const m = leerMatrizTitulacion([{nombre: 'ANTERIOR', filas: [b]}, {nombre: 'TEMAS', filas: [{'APELLIDOS Y NOMBRES:': 'Ana Paz León', TUTOR: 'T', 'Temáticas propuestas': 'Z'}]}, {nombre: 'EXP 2026-1', filas: [{...b, 'OBSERVACIONES ': 'FALTA: CERTIFICADO IDIOMAS'}, {...b, IDENTIFICACION: '1710034065', 'OBSERVACIONES ': 'FALTA'}]}]);
+  assert.equal(tipoArchivo(m), 'titulacion'); assert.equal(m.periodo, '2026-1'); assert.equal(leerMatrizTitulacion([{nombre: 'a', filas: [b]}]), null);
+  const {por} = revisionesDe(m, {'0102030400': {apellidos: 'PAZ LEON', nombres: 'ANA'}}); assert.deepEqual([Object.keys(por), por['0102030400'].tutor, por['0102030400'].faltan], [['0102030400'], 'T', ['idiomas']]);
+  const u = unir({perfiles: {a: {...P('a', 'X'), revision: por['0102030400'], cursos: {b1: {e: 'aprobado', f: '2026-01-01'}}}, b: P('b', 'X')}, respuestas: {}, seguimiento: {}});
+  for (const f of ['revisado', 'uno', 'tramite', 'idiomas']) assert.deepEqual(filtrar(u, {documento: f}).map(x => x.cedula), ['a']); assert.equal(filtrar(u, {documento: 'libro'}).length, 0); assert.equal(calcular(u).docs.tramite, 1);
 });
 test('exportación: todas las hojas y ceros iniciales', () => {
   const d = D;

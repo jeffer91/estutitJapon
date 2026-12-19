@@ -1,10 +1,11 @@
 import {ESTADOS, RECUPERACION, ASPECTOS, REQUISITOS} from './catalogo.mjs';
-import {calcular, fechaLocal, REQ} from './indicadores.mjs?v=18';
-import {SITUACION} from './archivos.mjs?v=18';
+import {calcular, fechaLocal, REQ} from './indicadores.mjs?v=19';
+import {DOCS} from './titulacion.mjs?v=19';
+import {SITUACION} from './archivos.mjs?v=19';
 import {CURSOS, ESTADO_CURSO} from './matriz.mjs?v=17';
 import {CAMPOS} from './validar-importacion.mjs';
 const siNo = x => !x ? '' : x.completa ? 'Sí' : 'No';
-const ficha = e => ({'Cédula': e.documento, 'Documento extranjero': e.extranjero ? 'Sí' : '', 'Nombres': e.nombres, 'Apellidos': e.apellidos, 'Carrera': e.carrera, 'Período académico': e.periodo, 'Sede': e.sede, 'Nivel': e.nivel || '', 'Niveles aprobados': e.nivelesAprobados || '', 'Matrícula': SITUACION[e.situacion], 'Sección': e.matricula?.seccion || '', 'Coordinación': e.matricula?.coordinacion || '', 'Saldo pendiente': !e.matricula ? '' : e.matricula.saldo ? 'Sí' : 'No', 'Horas de prácticas': e.horasPracticas ?? '', 'Prácticas completas': siNo(e.practicas), 'Horas de vinculación': e.horasVinculacion ?? '', 'Vinculación completa': siNo(e.vinculacion), 'Inglés aprobado': e.ingles.nivel, 'Ejes transversales aprobados': e.ejes.aprobados.map(k => CURSOS[k]).join(', '), 'Curso de titulación': e.titulacion ? `${e.titulacion.nombre}: ${ESTADO_CURSO[e.titulacion.estado]}` : ''});
+const ficha = e => ({'Cédula': e.documento, 'Documento extranjero': e.extranjero ? 'Sí' : '', 'Nombres': e.nombres, 'Apellidos': e.apellidos, 'Carrera': e.carrera, 'Período académico': e.periodo, 'Sede': e.sede, 'Nivel': e.nivel || '', 'Niveles aprobados': e.nivelesAprobados || '', 'Documentos que faltan': (e.revision?.faltan ?? []).map(k => DOCS[k]).join(', '), 'Observación de la matriz manual': e.revision?.nota || '', 'Tutor': e.revision?.tutor || '', 'Tema': e.revision?.tema || '', 'Matrícula': SITUACION[e.situacion], 'Sección': e.matricula?.seccion || '', 'Coordinación': e.matricula?.coordinacion || '', 'Saldo pendiente': !e.matricula ? '' : e.matricula.saldo ? 'Sí' : 'No', 'Horas de prácticas': e.horasPracticas ?? '', 'Prácticas completas': siNo(e.practicas), 'Horas de vinculación': e.horasVinculacion ?? '', 'Vinculación completa': siNo(e.vinculacion), 'Inglés aprobado': e.ingles.nivel, 'Ejes transversales aprobados': e.ejes.aprobados.map(k => CURSOS[k]).join(', '), 'Curso de titulación': e.titulacion ? `${e.titulacion.nombre}: ${ESTADO_CURSO[e.titulacion.estado]}` : ''});
 const contacto = e => ({'Correo institucional': e.correoInstitucional, 'Correo personal': e.correoPersonal, 'Teléfono': e.telefono});
 const respuesta = r => ({
   'Fecha de respuesta': fechaLocal(r.fecha), 'Estado de titulación': ESTADOS[r.estado], 'Modalidad': r.modalidad, 'Motivos': (r.motivos || []).join('; '), 'Otro motivo': r.otroMotivo || '',

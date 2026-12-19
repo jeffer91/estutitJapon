@@ -1,7 +1,8 @@
 // Cálculos puros sobre los datos del expediente.
 import {ESTADOS, INTENCIONES, SIN_MODALIDAD, GRADUADO, REQUISITOS, MOTIVOS, MODALIDADES, SIN_INTERES, ASPECTOS, RECUPERACION, espera, hoy} from './catalogo.mjs';
 import {CURSOS, EJES, NIVELES_INGLES, TITULACION, situacionIngles, situacionEjes, modalidadCursada} from './matriz.mjs?v=17';
-import {SITUACION, situacionMatricula} from './archivos.mjs?v=18';
+import {SITUACION, situacionMatricula} from './archivos.mjs?v=19';
+import {cumpleDocumento, resumenDocs} from './titulacion.mjs?v=19';
 export const fechaLocal = ms => ms ? new Date(ms).toLocaleDateString('en-CA', {timeZone: 'America/Guayaquil'}) : '';
 
 export const METAS = {practicas: 240, vinculacion: 96}; // horas exigidas por la malla
@@ -48,7 +49,7 @@ export function filtrar(lista, f) {
   const q = (f.texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   return lista.filter(e => igual(e.carrera, f.carrera) && igual(e.sede, f.sede) && igual(e.periodo, f.periodo) && igual(e.nivel, f.nivel) && (!f.modalidad || (f.modalidad === 'sin' ? !eligio(e) : f.modalidad === 'con' ? eligio(e) : e.modalidad === f.modalidad))
     && Object.keys(REQ).every(r => cumpleFiltro(e.req[r], f[r])) && (!f.listo || (f.listo === 'si') === e.listo) && (!f.falta || (e.faltan.length === 1 && e.faltan[0] === f.falta))
-    && igual(e.situacion, f.situacion) && (!f.saldo || !!e.matricula?.saldo)
+    && igual(e.situacion, f.situacion) && (!f.saldo || !!e.matricula?.saldo) && cumpleDocumento(e, f.documento)
     && (!f.respondio || (f.respondio === 'si') === !!e.r) && (!f.invitado || !!e.s.invitado)
     && (!f.estado || (f.estado === 'sin' ? !e.estado : e.estado === Number(f.estado)))
     && (!f.requisito || e.motivos.includes(f.requisito)) && igual(e.intencion, f.intencion)
@@ -85,8 +86,8 @@ export function calcular(lista) {
     ejesAprobados: EJES.map(k => [CURSOS[k], lista.filter(e => e.ejes.aprobados.includes(k)).length]),
     titulacion: TITULACION.map(k => [CURSOS[k], ...['aprobado', 'curso', 'reprobado'].map(x => lista.filter(e => e.cursos?.[k]?.e === x).length)]),
     faltaSolo: Object.keys(REQ).map(r => [r, lista.filter(e => e.faltan.length === 1 && e.faltan[0] === r).length]),
-    porCarrera: ordenar(contar(lista, e => e.carrera)).map(([carrera, total]) => { const l = lista.filter(e => e.carrera === carrera); return {carrera, total, listos: l.filter(e => e.listo).length, situacion: porSituacion(l), ...todos(l)}; }),
-    situacion: porSituacion(lista), periodoMatriz: lista[0]?.periodoMatriz ?? '', conSaldo: lista.filter(e => e.matricula?.saldo).length,
+    porCarrera: ordenar(contar(lista, e => e.carrera)).map(([carrera, total]) => { const l = lista.filter(e => e.carrera === carrera); return {carrera, total, listos: l.filter(e => e.listo).length, situacion: porSituacion(l), docs: resumenDocs(l), ...todos(l)}; }),
+    docs: resumenDocs(lista), situacion: porSituacion(lista), periodoMatriz: lista[0]?.periodoMatriz ?? '', conSaldo: lista.filter(e => e.matricula?.saldo).length,
     sinModalidad: lista.filter(e => !eligio(e)).length, invitados: lista.filter(e => e.s.invitado).length,
     estados: ordenar(contar(lista, e => e.estado && ESTADOS[e.estado])), intenciones: (m => INTENCIONES.map(i => [i, m.get(i) || 0]).filter(x => x[1]))(contar(noGrad, e => e.intencion)),
     esperaDefensa: lista.filter(e => e.estado === 4).length, esperaIncorporacion: lista.filter(e => e.estado === 6).length,

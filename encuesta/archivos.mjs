@@ -4,8 +4,9 @@ import {esMatriz} from './matriz.mjs?v=17';
 const norma = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
 const limpio = t => String(t ?? '').replace(/\s+/g, ' ').trim();
 const columnas = f => { const c = {}; for (const k of Object.keys(f ?? {})) c[norma(k)] ??= k; return c; };
-export const TIPOS = {estudiantes: 'Estudiantes (malla)', cursos: 'Matriz de cursos', matricula: 'Matriz por período', ies: 'Matriculados IES', docentes: 'Docentes'};
+export const TIPOS = {estudiantes: 'Estudiantes (malla)', cursos: 'Matriz de cursos', matricula: 'Matriz por período', ies: 'Matriculados IES', docentes: 'Docentes', titulacion: 'Matriz de titulación (manual)'};
 export function tipoArchivo(filas) {
+  if (filas.titulacion) return 'titulacion';
   if (esMatriz(filas)) return 'cursos';
   const c = columnas(filas[0]);
   if (c['PRIMER APELLIDO'] && c['EMAIL INSTITUCIONAL'] && c['UNIDAD ACADEMICA']) return 'docentes';
