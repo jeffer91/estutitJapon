@@ -49,3 +49,5 @@ pre{background:#f6f5fa;border:1px solid var(--linea);border-radius:8px;padding:1
 @media(max-width:860px){.con-lateral{grid-template-columns:minmax(0,1fr)}.lateral{display:none}.lateral-movil{display:grid}.kpis.cuatro{grid-template-columns:1fr 1fr}}
 .apartado td .enlace{min-width:0}
 .apartado .tarjeta>.tabla{max-height:none}
+.col-pendientes{display:flex;gap:8px;align-items:baseline}.col-pendientes b{min-width:24px;text-align:center;padding:1px 7px;border-radius:10px;background:var(--dorado);color:#2b1a45}td .col-pendientes .enlace{min-width:0;white-space:nowrap}.d-chico{width:min(520px,calc(100vw - 24px))}.d-chico form{border:0;padding:0}
+.p-texto{white-space:pre-line;overflow-wrap:anywhere;display:block;min-width:200px;line-height:1.4}.p-texto.hecho{color:var(--suave);text-decoration:line-through}.f-pendientes{display:grid;gap:10px;background:#fff8e2;border-radius:10px;padding:16px}.f-pendientes ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}.f-pendientes li{display:flex;gap:10px;align-items:start}.f-pendientes small{display:block}

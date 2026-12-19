@@ -4,7 +4,7 @@ import {unir, filtrar, calcular, fechaLocal, REQ} from './indicadores.mjs?v=15';
 import {vistaIndicadores} from './vista-indicadores.mjs?v=15';
 import {PERIODO_ACTUAL} from './config.js';
 import {validarImportacion, filaEncabezado, CAMPOS, NIVEL_TITULACION} from './validar-importacion.mjs?v=13';
-import {HOJAS, libro, plantilla} from './exportar.mjs?v=15';
+import {HOJAS, libro, plantilla} from './exportar.mjs?v=16';
 import {generarClave, huellaDeClave, claveConFormato} from './cripto.mjs';
 import {fusionar, cuerpo, puedeSerExtranjero} from './novedades.mjs?v=13';
 import {bloqueReglas} from './reglas.mjs';
@@ -105,16 +105,16 @@ function configurar() {
 }
 
 // ---------- Panel ----------
-const SECCIONES = {indicadores: ['Indicadores', verIndicadores], estudiantes: ['Estudiantes', verEstudiantes], novedades: ['Novedades', verNovedades], correos: ['Correos', verCorreos], importar: ['Importar', verImportar], exportar: ['Exportar', verExportar], clave: ['Clave', verClave]};
+const SECCIONES = {indicadores: ['Indicadores', verIndicadores], estudiantes: ['Estudiantes', verEstudiantes], pendientes: ['Pendientes', verPendientes], novedades: ['Novedades', verNovedades], correos: ['Correos', verCorreos], importar: ['Importar', verImportar], exportar: ['Exportar', verExportar], clave: ['Clave', verClave]};
 function marco() {
   vista.replaceChildren(h('h1', {}, 'Administración de titulación'), h('nav', {'aria-label': 'Secciones'}, Object.entries(SECCIONES).map(([k, [t]]) => h('button', {'data-s': k, onclick: () => { seccion = k; aviso(document.getElementById('general')); mostrar(); }}, t))),
     h('p', {id: 'general', hidden: true, role: 'status'}), h('div', {id: 'ajenos'}), h('div', {id: 'filtros'}), h('div', {id: 'contenido'}));
   mostrar();
 }
 function mostrar() {
-  vista.querySelectorAll('nav button').forEach(b => { if (b.dataset.s === seccion) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); if (b.dataset.s === 'novedades') { const n = novedades().lista.filter(x => x.estado === 'pendiente').length; b.textContent = n ? `Novedades (${entero(n)})` : 'Novedades'; } });
+  vista.querySelectorAll('nav button').forEach(b => { if (b.dataset.s === seccion) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); if (b.dataset.s === 'pendientes') { const n = abiertos(lista).length; b.textContent = n ? `Pendientes (${entero(n)})` : 'Pendientes'; } if (b.dataset.s === 'novedades') { const n = novedades().lista.filter(x => x.estado === 'pendiente').length; b.textContent = n ? `Novedades (${entero(n)})` : 'Novedades'; } });
   avisoAjenos();
-  const usa = ['indicadores', 'estudiantes', 'correos', 'exportar'].includes(seccion) && lista.length;
+  const usa = ['indicadores', 'estudiantes', 'pendientes', 'correos', 'exportar'].includes(seccion) && lista.length;
   document.getElementById('filtros').replaceChildren(...(usa ? [barraFiltros()] : []));
   contenido();
 }
@@ -173,8 +173,8 @@ function verEstudiantes(l) {
   if (!l.length) return h('section', {class: 'panel'}, h('p', {}, 'Ningún estudiante coincide con los filtros.'));
   const paginas = Math.ceil(l.length / POR_PAGINA); pagina = Math.min(pagina, paginas - 1);
   const ir = n => { pagina = n; contenido(); };
-  return h('section', {class: 'panel'}, tabla(['Estudiante', 'Carrera', 'Nivel', 'Estado de titulación', 'Modalidad', 'Prácticas', 'Vinculación', 'Carpeta', 'Etapa', 'Espera', 'Próximo contacto', 'Responsable'], l.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA).map(e => [
-    h('button', {class: 'enlace', onclick: () => ficha(e.cedula)}, e.nombre, h('small', {}, e.documento, e.extranjero ? ' · extranjero' : '')), e.carrera, (e.nivel || '').replace('Nivel ', ''), e.estadoTexto, e.modalidad, horasCorto(e.practicas), horasCorto(e.vinculacion), e.s.carpeta ? 'Entregada' : 'Pendiente', K.RECUPERACION[e.recuperacion], e.espera ? `${e.espera.dias} días` : '', e.s.proximoContacto || '', e.s.responsable || ''])),
+  return h('section', {class: 'panel'}, tabla(['Estudiante', 'Pendientes', 'Carrera', 'Nivel', 'Estado de titulación', 'Modalidad', 'Prácticas', 'Vinculación', 'Carpeta', 'Etapa', 'Espera', 'Próximo contacto', 'Responsable'], l.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA).map(e => [
+    h('button', {class: 'enlace', onclick: () => ficha(e.cedula)}, e.nombre, h('small', {}, e.documento, e.extranjero ? ' · extranjero' : '')), h('div', {class: 'col-pendientes'}, pendientesDe(e).some(x => !x.hecho) && h('b', {}, entero(pendientesDe(e).filter(x => !x.hecho).length)), h('button', {type: 'button', class: 'enlace', 'aria-label': 'Agregar pendiente a ' + propio(e.nombre), onclick: () => editarPendiente(e)}, '+ Agregar')), e.carrera, (e.nivel || '').replace('Nivel ', ''), e.estadoTexto, e.modalidad, horasCorto(e.practicas), horasCorto(e.vinculacion), e.s.carpeta ? 'Entregada' : 'Pendiente', K.RECUPERACION[e.recuperacion], e.espera ? `${e.espera.dias} días` : '', e.s.proximoContacto || '', e.s.responsable || ''])),
   paginas > 1 && h('div', {class: 'acciones'}, h('button', {class: 'secundario', disabled: !pagina, onclick: () => ir(pagina - 1)}, 'Anterior'), h('span', {}, `Página ${pagina + 1} de ${paginas}`), h('button', {class: 'secundario', disabled: pagina === paginas - 1, onclick: () => ir(pagina + 1)}, 'Siguiente')));
 }
 
@@ -210,8 +210,10 @@ function ficha(cedula) {
   const escala = v => h('span', {class: 'f-nota', role: 'img', 'aria-label': `${v} de 5`}, [1, 2, 3, 4, 5].map(i => h('i', {class: i <= v ? 'si' : ''})), h('b', {}, v));
   const avance = h('section', {class: 'f-avance', 'aria-label': 'Avance de titulación'}, h('div', {}, h('b', {}, K.RECUPERACION[e.recuperacion]), h('span', {}, `Etapa ${e.recuperacion} de 9`)),
     h('div', {class: 'f-barra', 'aria-hidden': 'true'}, Object.keys(K.RECUPERACION).map(k => h('i', {class: k < e.recuperacion ? 'hecho' : Number(k) === e.recuperacion ? 'actual' : '', title: K.RECUPERACION[k]}))));
+  const volver = () => { d.close(); ficha(cedula); };
+  const pend = pendientesDe(e).filter(x => !x.hecho).map(x => ({x, f: filaPendiente(e, x, volver)}));
   const vistas = {
-    Resumen: [h('div', {class: 'f-columnas'},
+    Resumen: [pend.length > 0 && h('section', {class: 'f-pendientes'}, h('h3', {}, `Pendientes (${pend.length})`), h('ul', {}, pend.map(({x, f}) => h('li', {}, f.caja, h('div', {}, f.texto, x.limite && h('small', {}, x.limite < K.hoy() ? `Vencido: ${x.limite}` : `Hasta ${x.limite}`), f.msg))))), h('div', {class: 'f-columnas'},
       bloqueF('Contacto', dl([['Teléfono', telefonoLegible(e.telefono)], ['Correo institucional', e.correoInstitucional], ['Correo personal', e.correoPersonal]])),
       bloqueF('Datos académicos', dl([['Carrera', e.carrera], ['Sede', e.sede], ['Período académico', e.periodo], ['Nivel de inscripción', e.nivel], ['Niveles aprobados', niveles], ['Modalidad de titulación', e.modalidad]])),
       bloqueF('Requisitos', dl([['Prácticas preprofesionales', horas(e.practicas)], ['Vinculación con la sociedad', horas(e.vinculacion)], ['Carpeta de graduación', s.carpeta ? h('span', {class: 'cumple'}, `✓ Entregada el ${s.carpeta}`) : 'Pendiente de entrega']])),
@@ -241,7 +243,7 @@ function ficha(cedula) {
       h('button', {class: 'f-cerrar', type: 'button', 'aria-label': 'Cerrar ficha', onclick: () => d.close()}, '×')),
     h('div', {class: 'f-cuerpo'}, avance,
       h('div', {class: 'acciones f-acciones'}, tel ? h('a', {class: 'boton', target: '_blank', rel: 'noopener', href: enlaceWhatsApp(tel, saludo)}, 'WhatsApp') : h('span', {class: 'nota'}, 'Sin teléfono válido para WhatsApp.'),
-        correo ? h('a', {class: 'boton secundario', href: enlaceCorreo}, 'Enviar correo') : h('span', {class: 'nota'}, 'Sin correo registrado.'), h('button', {type: 'button', class: 'secundario', onclick: () => print()}, 'Imprimir o guardar PDF')),
+        correo ? h('a', {class: 'boton secundario', href: enlaceCorreo}, 'Enviar correo') : h('span', {class: 'nota'}, 'Sin correo registrado.'), h('button', {type: 'button', class: 'secundario', onclick: () => editarPendiente(e, null, volver)}, '+ Pendiente'), h('button', {type: 'button', class: 'secundario', onclick: () => print()}, 'Imprimir o guardar PDF')),
       h('div', {class: 'f-pestanas', role: 'tablist', 'aria-label': 'Secciones de la ficha'}, pestanas), hojas));
   async function guardar() {
     const cambios = {}, detalle = [], poner = (k, v, t, txt = v) => { if ((s[k] ?? '') !== v) { cambios[k] = v; detalle.push(`${t}: ${txt || 'sin dato'}`); } };
@@ -261,6 +263,47 @@ function ficha(cedula) {
   }
   d.onclose = () => d.remove(); document.body.append(d); d.showModal();
   api.historial(cedula).then(x => hist.replaceChildren(x.length ? tabla(['Fecha', 'Gestión', 'Responsable'], x.map(y => [new Date(y.fecha).toLocaleString('es-EC', {timeZone: 'America/Guayaquil', dateStyle: 'short', timeStyle: 'short'}), y.detalle, y.responsable])) : h('p', {class: 'nota'}, 'Sin gestiones registradas.')), x => hist.replaceChildren(h('p', {class: 'aviso error'}, error(x))));
+}
+
+// ---------- Pendientes ----------
+// Se guardan en el seguimiento de cada estudiante: {id, texto, limite, creado, hecho}.
+const pendientesDe = e => e.s.pendientes ?? [];
+const abiertos = l => l.flatMap(e => pendientesDe(e).filter(x => !x.hecho).map(x => ({e, x})));
+async function guardarPendientes(e, cambiar, detalle) {
+  const previos = datos.seguimiento[e.cedula]?.pendientes ?? [];
+  datos.seguimiento[e.cedula] = await api.guardarSeguimiento(e.cedula, {pendientes: cambiar(previos)}, detalle);
+  lista = enTitulacion(); guardarCopia(clave, datos);
+}
+// Sin «x» agrega uno nuevo. «alGuardar» permite volver a la ficha.
+function editarPendiente(e, x = null, alGuardar = null) {
+  const msg = aviso0(), boton = h('button', {}, x ? 'Guardar cambios' : 'Agregar pendiente'), texto = h('textarea', {rows: 4, maxlength: 600, required: true, placeholder: 'Ejemplo: entregar certificado de vinculación'}), limite = h('input', {type: 'date', value: x?.limite || ''});
+  texto.value = x?.texto || '';
+  const d = h('dialog', {class: 'd-chico', 'aria-label': x ? 'Editar pendiente' : 'Agregar pendiente'}, h('div', {class: 'd-cab'}, h('h2', {}, x ? 'Editar pendiente' : 'Agregar pendiente'), h('button', {type: 'button', class: 'secundario', onclick: () => d.close()}, 'Cerrar')),
+    h('p', {}, h('b', {}, propio(e.nombre)), h('br'), h('span', {class: 'nota'}, [e.documento, e.carrera].join(' · '))),
+    h('form', {onsubmit: ev => { ev.preventDefault(); ocupado(boton, msg, async () => {
+      const t = texto.value.trim(); if (!t) throw new Error('Escribe el pendiente.');
+      await guardarPendientes(e, l => x ? l.map(y => y.id === x.id ? {...y, texto: t, limite: limite.value} : y) : [...l, {id: crypto.randomUUID(), texto: t, limite: limite.value, creado: K.hoy(), hecho: ''}], `${x ? 'Pendiente editado' : 'Pendiente agregado'}: ${t}`);
+      d.close(); mostrar(); aviso(document.getElementById('general'), `Pendiente de ${propio(e.nombre)} guardado.`); alGuardar?.();
+    }, z => error(z)); }}, campo('Pendiente', texto), campo('Fecha límite (opcional)', limite), msg, h('div', {class: 'acciones'}, boton)));
+  d.onclose = () => d.remove(); document.body.append(d); d.showModal(); texto.focus();
+}
+function filaPendiente(e, x, alCambiar) {
+  const msg = aviso0(), hoy = K.hoy(), caja = h('input', {type: 'checkbox', class: 'casilla', checked: !!x.hecho, 'aria-label': `Marcar como hecho: ${x.texto}`});
+  const accion = (nodo, f) => ocupado(nodo, msg, async () => { await f(); mostrar(); alCambiar?.(); }, z => error(z));
+  caja.onchange = () => accion(caja, () => guardarPendientes(e, l => l.map(y => y.id === x.id ? {...y, hecho: caja.checked ? hoy : ''} : y), `${caja.checked ? 'Pendiente resuelto' : 'Pendiente reabierto'}: ${x.texto}`)).then(() => { if (caja.isConnected) caja.checked = !!x.hecho; });
+  const quitar = h('button', {type: 'button', class: 'enlace'}, 'Eliminar'); quitar.onclick = () => { if (confirm(`¿Eliminar este pendiente de ${propio(e.nombre)}?\n\n${x.texto}`)) accion(quitar, () => guardarPendientes(e, l => l.filter(y => y.id !== x.id), `Pendiente eliminado: ${x.texto}`)); };
+  return {msg, caja, texto: h('span', {class: 'p-texto' + (x.hecho ? ' hecho' : '')}, x.texto), limite: x.hecho ? `Hecho el ${x.hecho}` : !x.limite ? '' : x.limite < hoy ? h('span', {class: 'etiqueta error'}, `Vencido: ${x.limite}`) : x.limite === hoy ? h('b', {}, 'Vence hoy') : x.limite,
+    botones: h('div', {class: 'f-acciones-fila'}, !x.hecho && h('button', {type: 'button', class: 'enlace', onclick: () => editarPendiente(e, x, alCambiar)}, 'Editar'), quitar)};
+}
+let verHechos = false;
+function verPendientes(l) {
+  if (!lista.length) return vacio();
+  const todos = l.flatMap(e => pendientesDe(e).map(x => ({e, x}))), por = todos.filter(p => !p.x.hecho).sort((a, b) => (a.x.limite || '9999').localeCompare(b.x.limite || '9999') || a.x.creado.localeCompare(b.x.creado)), hechos = todos.filter(p => p.x.hecho).sort((a, b) => b.x.hecho.localeCompare(a.x.hecho));
+  const visibles = verHechos ? hechos : por, filas = visibles.map(p => ({...p, f: filaPendiente(p.e, p.x)})), boton = (t, v) => h('button', {type: 'button', class: v === verHechos ? '' : 'secundario', 'aria-pressed': String(v === verHechos), onclick: () => { verHechos = v; contenido(); }}, t);
+  return h('section', {class: 'panel'}, h('h2', {}, 'Pendientes'), h('p', {}, 'Para agregar uno, busca al estudiante en «Estudiantes» y pulsa «+ Agregar», o hazlo desde su ficha.'),
+    h('div', {class: 'acciones', role: 'group', 'aria-label': 'Ver'}, boton(`Por hacer (${entero(por.length)})`, false), boton(`Hechos (${entero(hechos.length)})`, true), h('button', {type: 'button', class: 'dorado', onclick: () => { seccion = 'estudiantes'; mostrar(); document.querySelector('#filtros [type=search]')?.focus(); }}, '+ Elegir estudiante')), filas.map(x => x.f.msg),
+    filas.length ? tabla(['Hecho', 'Estudiante', 'Pendiente', 'Fecha límite', 'Creado', ''], filas.map(({e, x, f}) => [f.caja, h('button', {type: 'button', class: 'enlace', onclick: () => ficha(e.cedula)}, propio(e.nombre), h('small', {}, e.carrera)), f.texto, f.limite, x.creado, f.botones]))
+      : h('p', {class: 'vacio'}, verHechos ? 'Todavía no hay pendientes resueltos.' : 'No hay pendientes por hacer.'));
 }
 
 // ---------- Novedades de cédula ----------

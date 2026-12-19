@@ -21,6 +21,7 @@ export const HOJAS = {
   pendientes: ['Estudiantes pendientes', ({lista}) => lista.filter(e => !e.graduado).map(e => ({...ficha(e), ...contacto(e), ...actual(e), 'Modalidad': e.modalidad, 'Intención de culminar': e.intencion, ...gestion(e)}))],
   requisitos: ['Requisitos pendientes', ({lista}) => lista.filter(e => !e.graduado && !e.listo).map(e => ({...ficha(e), 'Estado actual': e.estadoTexto, ...Object.fromEntries(Object.entries(REQ).map(([r, n]) => [n, {completo: 'Cumple', proceso: 'En proceso', cero: 'Pendiente', sin: 'Sin dato'}[e.req[r]]])), ...Object.fromEntries(REQUISITOS.map(q => [q, e.motivos.includes(q) ? 'Pendiente' : '']))}))],
   seguimiento: ['Seguimiento', ({lista}) => lista.map(e => ({...ficha(e), ...actual(e), 'Modalidad': e.modalidad, ...gestion(e)}))],
+  tareas: ['Pendientes por estudiante', ({lista}) => lista.flatMap(e => (e.s.pendientes ?? []).map(x => ({...ficha(e), 'Pendiente': x.texto, 'Fecha límite': x.limite || '', 'Creado': x.creado, 'Resuelto': x.hecho || 'No'})))],
   historial: ['Historial de gestiones', ({lista, historial}) => { const por = new Map(lista.map(e => [e.cedula, e])); return historial.filter(x => por.has(x.cedula)).map(x => ({'Fecha': new Date(x.fecha).toLocaleString('es-EC', {timeZone: 'America/Guayaquil'}), 'Cédula': por.get(x.cedula).documento, 'Estudiante': por.get(x.cedula).nombre, 'Tipo': x.tipo, 'Detalle': x.detalle, 'Responsable': x.responsable})); }],
   indicadores: ['Indicadores', ({lista}) => {
     const k = calcular(lista), f = (g, n, v) => ({'Grupo': g, 'Indicador': n, 'Valor': v});
