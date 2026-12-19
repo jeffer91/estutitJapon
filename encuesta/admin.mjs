@@ -242,7 +242,7 @@ function ficha(cedula) {
 
 // ---------- Correos ----------
 // Abre borradores en Outlook web; quien envía es la persona. Nada sale de aquí automáticamente.
-const LOTE_CORREO = 20, ENCUESTA_URL = new URL('./', location.href.split(/[?#]/)[0]).href;
+const LOTE_CORREO = 10, ENCUESTA_URL = new URL('./', location.href.split(/[?#]/)[0]).href;
 const correo = {grupo: 'nuevos', cual: 'correoInstitucional', modo: 'uno', asunto: 'Encuesta de titulación - Universitario Japón',
   texto: `Hola, {nombre}:\n\nLa Coordinación de Titulación del Universitario Japón quiere conocer en qué etapa está tu proceso de titulación para poder acompañarte.\n\nResponde esta encuesta con tu número de cédula. Toma pocos minutos:\n${ENCUESTA_URL}\n\nGracias por tu tiempo.\n\nCoordinación de Titulación\nUniversitario Japón`};
 const enlaceOutlook = p => 'https://outlook.office.com/mail/deeplink/compose?' + Object.entries(p).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
@@ -284,8 +284,8 @@ function verCorreos(l) {
   return [h('section', {class: 'panel'}, h('h2', {}, 'Enviar la encuesta por correo'), h('ul', {class: 'resumen'}, [[grupos.nuevos.length, 'Por invitar'], [sinResponder.filter(e => e.s.invitado).length, 'Invitados sin responder'], [l.length - sinResponder.length, 'Ya respondieron']].map(([n, t]) => h('li', {}, h('b', {}, entero(n)), t))),
     h('div', {class: 'rejilla'}, campo('A quiénes', selector({onchange: recarga('grupo')}, [['nuevos', 'Todavía no invitados'], ['recordar', 'Recordatorio a quienes no responden']], null, correo.grupo)),
       campo('Correo', selector({onchange: recarga('cual')}, [['correoInstitucional', 'Institucional'], ['correoPersonal', 'Personal']], null, correo.cual)),
-      campo('Forma de envío', selector({onchange: recarga('modo')}, [['uno', 'Un correo por estudiante, con su nombre'], ['grupo', 'Un solo correo para los 20, en copia oculta']], null, correo.modo))),
-    campo('Asunto', asunto), campo('Mensaje', texto, '{nombre} se reemplaza por el nombre del estudiante. En el correo para los 20 se omite.')),
+      campo('Forma de envío', selector({onchange: recarga('modo')}, [['uno', 'Un correo por estudiante, con su nombre'], ['grupo', 'Un solo correo para los 10, en copia oculta']], null, correo.modo))),
+    campo('Asunto', asunto), campo('Mensaje', texto, '{nombre} se reemplaza por el nombre del estudiante. En el correo para los 10 se omite.')),
   h('section', {class: 'panel'}, h('h2', {}, lote.length ? `Siguiente grupo: ${lote.length} de ${entero(cola.length)}` : 'No hay correos pendientes'),
     lote.length ? [h('div', {class: 'acciones'}, abrirB, marcar, correo.modo === 'grupo' && copiar), msg, marcaMsg,
       tabla(['Enviar', 'Estudiante', 'Correo', 'Última invitación', ''], lote.map(e => [h('input', {type: 'checkbox', class: 'casilla', checked: true, 'aria-label': 'Incluir a ' + propio(e.nombre), onchange: ev => { if (ev.target.checked) elegidos.add(e.cedula); else elegidos.delete(e.cedula); rotulos(); }}), propio(e.nombre), direccion(e), e.s.invitado || 'Nunca', uno(e)]))]
