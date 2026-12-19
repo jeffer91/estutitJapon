@@ -1,10 +1,10 @@
 import * as K from './catalogo.mjs?v=13';
 import {h, selector, campo, tabla, aviso, ocupado, telefonoWhatsApp, enlaceWhatsApp} from './ui.mjs';
-import {unir, filtrar, calcular, fechaLocal, REQ} from './indicadores.mjs?v=14';
-import {vistaIndicadores} from './vista-indicadores.mjs?v=14';
+import {unir, filtrar, calcular, fechaLocal, REQ} from './indicadores.mjs?v=15';
+import {vistaIndicadores} from './vista-indicadores.mjs?v=15';
 import {PERIODO_ACTUAL} from './config.js';
 import {validarImportacion, filaEncabezado, CAMPOS, NIVEL_TITULACION} from './validar-importacion.mjs?v=13';
-import {HOJAS, libro, plantilla} from './exportar.mjs?v=14';
+import {HOJAS, libro, plantilla} from './exportar.mjs?v=15';
 import {generarClave, huellaDeClave, claveConFormato} from './cripto.mjs';
 import {fusionar, cuerpo, puedeSerExtranjero} from './novedades.mjs?v=13';
 import {bloqueReglas} from './reglas.mjs';
@@ -152,7 +152,7 @@ function barraFiltros() {
   contar();
   return h('section', {class: 'panel filtros', 'aria-label': 'Filtros'}, h('div', {class: 'rejilla'},
     inp('texto', 'Buscar', {type: 'search', placeholder: 'Nombre, cédula o pasaporte'}), sel('carrera', 'Carrera', unicos('carrera')), sel('estado', 'Estado de titulación', [['sin', 'Sin información'], ...Object.entries(K.ESTADOS)])),
-  h('details', {open: extra}, h('summary', {}, 'Más filtros'), h('div', {class: 'rejilla'}, sel('periodo', 'Período académico', unicos('periodo')), sel('sede', 'Sede', unicos('sede')), sel('nivel', 'Nivel', unicos('nivel')), sel('listo', 'Listo para titularse', [['si', 'Sí'], ['no', 'No, le falta algo']]), sel('falta', 'Le falta solo', Object.entries(REQ)), sel('niveles', 'Niveles I a IV', fase), sel('practicas', 'Prácticas (240 h)', fase), sel('vinculacion', 'Vinculación (96 h)', fase), sel('carpeta', 'Carpeta', [['completo', 'Entregada'], ['no', 'Pendiente'], ...(filtros.carpeta === 'cero' ? [['cero', 'Pendiente']] : [])]),
+  h('details', {open: extra}, h('summary', {}, 'Más filtros'), h('div', {class: 'rejilla'}, sel('periodo', 'Período académico', unicos('periodo')), sel('sede', 'Sede', unicos('sede')), sel('nivel', 'Nivel', unicos('nivel')), sel('listo', 'Listo para titularse', [['si', 'Sí'], ['no', 'No, le falta algo']]), sel('falta', 'Le falta solo', Object.entries(REQ)), sel('niveles', 'Malla aprobada', fase), sel('practicas', 'Prácticas (240 h)', fase), sel('vinculacion', 'Vinculación (96 h)', fase), sel('carpeta', 'Carpeta', [['completo', 'Entregada'], ['no', 'Pendiente'], ...(filtros.carpeta === 'cero' ? [['cero', 'Pendiente']] : [])]),
     sel('modalidad', 'Modalidad', [['con', 'Con modalidad'], ['sin', 'Sin modalidad'], ...K.MODALIDADES.map(propio)]), sel('respondio', 'Encuesta', [['si', 'Respondió'], ['no', 'No ha respondido']]), sel('invitado', 'Invitación', [['si', 'Invitado por correo']]), sel('requisito', 'Requisito pendiente', K.REQUISITOS.map(propio)),
     sel('intencion', 'Intención de culminar', K.INTENCIONES.map(propio)), sel('recuperacion', 'Etapa de recuperación', Object.entries(K.RECUPERACION)), inp('desde', 'Respondió desde', {type: 'date'}), inp('hasta', 'Respondió hasta', {type: 'date'}), inp('dias', 'Días de espera, mínimo', {type: 'number', min: 0}),
     h('label', {class: 'marca'}, h('input', {type: 'checkbox', checked: !!filtros.contacto, onchange: e => pon('contacto', e.target.checked ? K.hoy() : '')}), h('span', {}, 'Contacto programado para hoy o vencido')))),

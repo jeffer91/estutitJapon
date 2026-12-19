@@ -48,3 +48,4 @@ pre{background:#f6f5fa;border:1px solid var(--linea);border-radius:8px;padding:1
 .celda{display:grid;gap:5px;width:100%;min-width:104px;min-height:0;padding:4px 0;background:none;border:0;border-radius:4px;color:var(--tinta);font-weight:400;text-align:left;justify-content:stretch}.celda:hover:enabled b{text-decoration:underline}.celda:disabled{opacity:1;cursor:default}.barra.ancha-fila{grid-template-columns:minmax(0,32%) 1fr 6.5em}.b-cien{display:flex;gap:2px;height:16px}.b-cien>span:first-child{border-radius:4px 0 0 4px}.b-cien>span:last-child{border-radius:0 4px 4px 0}.b-cien>span:only-child{border-radius:4px}.apartado .leyenda{margin-bottom:10px}
 @media(max-width:860px){.con-lateral{grid-template-columns:minmax(0,1fr)}.lateral{display:none}.lateral-movil{display:grid}.kpis.cuatro{grid-template-columns:1fr 1fr}}
 .apartado td .enlace{min-width:0}
+.apartado .tarjeta>.tabla{max-height:none}

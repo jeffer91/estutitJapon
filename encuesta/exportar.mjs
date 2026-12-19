@@ -1,5 +1,5 @@
 import {ESTADOS, RECUPERACION, ASPECTOS, REQUISITOS} from './catalogo.mjs';
-import {calcular, fechaLocal, REQ} from './indicadores.mjs?v=14';
+import {calcular, fechaLocal, REQ} from './indicadores.mjs?v=15';
 import {CAMPOS} from './validar-importacion.mjs';
 const siNo = x => !x ? '' : x.completa ? 'Sí' : 'No';
 const ficha = e => ({'Cédula': e.documento, 'Documento extranjero': e.extranjero ? 'Sí' : '', 'Nombres': e.nombres, 'Apellidos': e.apellidos, 'Carrera': e.carrera, 'Período académico': e.periodo, 'Sede': e.sede, 'Nivel': e.nivel || '', 'Niveles aprobados': e.nivelesAprobados || '', 'Horas de prácticas': e.horasPracticas ?? '', 'Prácticas completas': siNo(e.practicas), 'Horas de vinculación': e.horasVinculacion ?? '', 'Vinculación completa': siNo(e.vinculacion)});

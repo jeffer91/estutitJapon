@@ -3,7 +3,7 @@ import {ESTADOS, INTENCIONES, SIN_MODALIDAD, GRADUADO, REQUISITOS, MOTIVOS, MODA
 export const fechaLocal = ms => ms ? new Date(ms).toLocaleDateString('en-CA', {timeZone: 'America/Guayaquil'}) : '';
 
 export const METAS = {practicas: 240, vinculacion: 96}; // horas exigidas por la malla
-export const REQ = {niveles: 'Niveles I a IV', practicas: 'Prácticas (240 h)', vinculacion: 'Vinculación (96 h)', carpeta: 'Carpeta'};
+export const REQ = {niveles: 'Malla aprobada', practicas: 'Prácticas (240 h)', vinculacion: 'Vinculación (96 h)', carpeta: 'Carpeta'};
 // Situación de cada requisito: completo, proceso, cero o sin (el Excel no trae el dato).
 function situacion(p, s, practicas, vinculacion) {
   const n = (p.nivelesAprobados || '').split(', '), horas = x => !x ? 'sin' : x.completa ? 'completo' : x.horas > 0 ? 'proceso' : 'cero';
