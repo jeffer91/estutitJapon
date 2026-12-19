@@ -13,7 +13,9 @@ export const ESTADOS = {
 };
 export const GRADUADO = 9;
 export const SIN_MODALIDAD = 'Todavía no he seleccionado una modalidad';
-export const MODALIDADES = ['Examen complexivo', 'Proyecto experimental', 'Artículo académico', 'Ensayo académico', 'Trabajo de Integración Curricular', SIN_MODALIDAD];
+export const MODALIDADES = ['Trabajo de Integración Curricular', 'Examen complexivo', 'Ensayo académico', 'Artículo científico', 'Proyecto experimental', 'Participación en congresos', SIN_MODALIDAD];
+// Nombre usado por versiones anteriores de la encuesta que puedan seguir abiertas o en caché.
+const MODALIDAD_ANTERIOR = {'Artículo académico': 'Artículo científico'};
 // "requisito" distingue los requisitos académicos o administrativos de las circunstancias personales.
 export const MOTIVOS = [
   ['No completé mi carpeta de graduación', true], ['Malla curricular pendiente', true],
@@ -105,7 +107,8 @@ export function validarRespuesta(x, dia = hoy()) {
   const p = PREGUNTAS[x.estado];
   Object.assign(r, {cedula: x.cedula, estado: x.estado, consentimiento: texto(x.consentimiento, 20)});
   if (!r.consentimiento) errores.push('Falta aceptar el tratamiento de datos');
-  if (!MODALIDADES.includes(x.modalidad)) errores.push('Selecciona la modalidad de titulación'); else r.modalidad = x.modalidad;
+  const modalidad = MODALIDAD_ANTERIOR[x.modalidad] ?? x.modalidad;
+  if (!MODALIDADES.includes(modalidad)) errores.push('Selecciona la modalidad de titulación'); else r.modalidad = modalidad;
   if (p.motivos) {
     const m = Array.isArray(x.motivos) ? MOTIVOS.map(o => o.nombre).filter(n => x.motivos.includes(n)) : [];
     if (!m.length) errores.push('Marca al menos un motivo, o «Ningún requisito pendiente»');

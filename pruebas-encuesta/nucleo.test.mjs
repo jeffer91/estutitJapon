@@ -55,6 +55,15 @@ test('indicadores con valores calculados a mano', () => {
   assert.equal(filtrar(l, {requisito: 'Biblioteca'}).length, 1); assert.equal(filtrar(l, {dias: '18'}).length, 0); assert.equal(filtrar(l, {estado: 'sin'}).length, 1); assert.equal(filtrar(l, {texto: 'nC'}).length, 1);
   assert.deepEqual(evolucion(l, '2026-12-18').slice(-3).map(x => [x.contactados, x.graduados]), [[1, 0], [1, 1], [2, 2]]);
 });
+test('tipo de titulación y carpeta registrados por administración', () => {
+  assert.equal(validarRespuesta({...VACIO, estado: 1, modalidad: 'Artículo académico', motivos: ['Biblioteca'], intencion: 'En 30 días'}).respuesta.modalidad, 'Artículo científico');
+  const datos = {perfiles: {b: P('b', 'X'), d: P('d', 'Y')}, respuestas: {1: {cedula: 'b', estado: 1, fecha: 1, modalidad: 'Examen complexivo', motivos: ['No completé mi carpeta de graduación', 'Biblioteca']}},
+    seguimiento: {b: {modalidad: 'Artículo científico', carpeta: '2026-12-19'}}};
+  const l = unir(datos, '2026-12-19'), b = l.find(e => e.cedula === 'b');
+  assert.equal(b.modalidad, 'Artículo científico'); assert.deepEqual(b.motivos, ['Biblioteca']);
+  assert.deepEqual(filtrar(l, {carpeta: 'si'}).map(e => e.cedula), ['b']); assert.deepEqual(filtrar(l, {carpeta: 'no'}).map(e => e.cedula), ['d']);
+  assert.equal(new Map(calcular(l).modalidades).get('Artículo científico'), 1);
+});
 test('exportación: todas las hojas y ceros iniciales', () => {
   const d = D;
   const wb = XLSX.read(XLSX.write(libro(XLSX, Object.keys(HOJAS), {lista: unir(d), respuestas: d.respuestas, historial: []}), {type: 'buffer', bookType: 'xlsx'}));

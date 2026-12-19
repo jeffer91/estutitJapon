@@ -9,7 +9,7 @@ const respuesta = r => ({
   'Fecha de notificación': r.fechaNotificacion || '', 'Fecha de defensa': r.fechaDefensa || '', 'Fecha de incorporación': r.fechaIncorporacion || '',
   ...Object.fromEntries(Object.entries(ASPECTOS).map(([k, n]) => [n, r.satisfaccion?.[k] ?? ''])), 'Recomendación (0-10)': r.nps ?? '', '¿Qué debería mejorar?': r.mejora || '', 'Observaciones': r.observaciones || '', 'Versión de consentimiento': r.consentimiento
 });
-const gestion = e => ({'Etapa de recuperación': RECUPERACION[e.recuperacion], 'Responsable': e.s.responsable || '', 'Último contacto': e.s.ultimoContacto || '', 'Próximo contacto': e.s.proximoContacto || '', 'Observaciones administrativas': e.s.observaciones || ''});
+const gestion = e => ({'Carpeta entregada': e.s.carpeta || 'No', 'Etapa de recuperación': RECUPERACION[e.recuperacion], 'Responsable': e.s.responsable || '', 'Último contacto': e.s.ultimoContacto || '', 'Próximo contacto': e.s.proximoContacto || '', 'Observaciones administrativas': e.s.observaciones || ''});
 const actual = e => ({'Estado actual': e.estadoTexto, 'Días de espera': e.espera?.dias ?? '', 'Proceso en espera': e.espera?.proceso ?? ''});
 const r1 = v => v == null ? 'Sin datos' : Math.round(v * 100) / 100;
 
@@ -19,7 +19,7 @@ export const HOJAS = {
   respuestas: ['Respuestas completas', ({lista, respuestas}) => { const por = new Map(lista.map(e => [e.cedula, e])); return Object.values(respuestas).filter(r => por.has(r.cedula)).sort((a, b) => b.fecha - a.fecha).map(r => ({...ficha(por.get(r.cedula)), ...respuesta(r)})); }],
   pendientes: ['Estudiantes pendientes', ({lista}) => lista.filter(e => !e.graduado).map(e => ({...ficha(e), ...contacto(e), ...actual(e), 'Modalidad': e.modalidad, 'Intención de culminar': e.intencion, ...gestion(e)}))],
   requisitos: ['Requisitos pendientes', ({lista}) => lista.filter(tieneRequisitos).map(e => ({...ficha(e), 'Estado actual': e.estadoTexto, ...Object.fromEntries(REQUISITOS.map(q => [q, e.motivos.includes(q) ? 'Pendiente' : '']))}))],
-  seguimiento: ['Seguimiento', ({lista}) => lista.map(e => ({...ficha(e), ...actual(e), ...gestion(e)}))],
+  seguimiento: ['Seguimiento', ({lista}) => lista.map(e => ({...ficha(e), ...actual(e), 'Modalidad': e.modalidad, ...gestion(e)}))],
   historial: ['Historial de gestiones', ({lista, historial}) => { const por = new Map(lista.map(e => [e.cedula, e])); return historial.filter(x => por.has(x.cedula)).map(x => ({'Fecha': new Date(x.fecha).toLocaleString('es-EC', {timeZone: 'America/Guayaquil'}), 'Cédula': x.cedula, 'Estudiante': por.get(x.cedula).nombre, 'Tipo': x.tipo, 'Detalle': x.detalle, 'Responsable': x.responsable})); }],
   indicadores: ['Indicadores', ({lista}) => {
     const k = calcular(lista), f = (g, n, v) => ({'Grupo': g, 'Indicador': n, 'Valor': v});

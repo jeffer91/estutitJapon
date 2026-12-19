@@ -17,8 +17,9 @@ export function unir({perfiles, respuestas, seguimiento}, dia = hoy()) {
     const e = r && estado === r.estado ? espera(r, dia) : null;
     return {
       ...p, nombre: `${p.apellidos} ${p.nombres}`.trim(), r, s, estado, estadoTexto: ESTADOS[estado] ?? 'Sin información',
-      graduado: estado === GRADUADO, motivos: estado === GRADUADO ? [] : r?.motivos ?? [],
-      modalidad: r?.modalidad ?? '', intencion: estado === GRADUADO ? '' : r?.intencion ?? '',
+      graduado: estado === GRADUADO, // La carpeta registrada como entregada deja de contar como pendiente.
+      motivos: estado === GRADUADO ? [] : (r?.motivos ?? []).filter(m => !(s.carpeta && m === 'No completé mi carpeta de graduación')),
+      modalidad: s.modalidad || r?.modalidad || '', intencion: estado === GRADUADO ? '' : r?.intencion ?? '',
       espera: e, respuestas: cuantas[p.cedula] || 0, fechaRespuesta: fechaLocal(r?.fecha), recuperacion: s.recuperacion || 1
     };
   }).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
@@ -27,7 +28,7 @@ export function unir({perfiles, respuestas, seguimiento}, dia = hoy()) {
 export function filtrar(lista, f) {
   const igual = (v, x) => !x || v === x;
   const q = (f.texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-  return lista.filter(e => igual(e.carrera, f.carrera) && igual(e.sede, f.sede) && igual(e.periodo, f.periodo) && igual(e.modalidad, f.modalidad)
+  return lista.filter(e => igual(e.carrera, f.carrera) && igual(e.sede, f.sede) && igual(e.periodo, f.periodo) && igual(e.modalidad, f.modalidad) && (!f.carpeta || (f.carpeta === 'si') === !!e.s.carpeta)
     && (!f.estado || (f.estado === 'sin' ? !e.estado : e.estado === Number(f.estado)))
     && (!f.requisito || e.motivos.includes(f.requisito)) && igual(e.intencion, f.intencion)
     && (!f.recuperacion || e.recuperacion === Number(f.recuperacion))
@@ -48,7 +49,7 @@ export function calcular(lista) {
   const prom = nps.filter(n => n >= 9).length, det = nps.filter(n => n <= 6).length;
   const procesos = new Map();
   for (const e of lista) if (e.espera) procesos.set(e.espera.proceso, [...(procesos.get(e.espera.proceso) || []), e.espera.dias]);
-  const motivos = contar(noGrad, e => e.motivos), modal = contar(con, e => e.modalidad), general = contar(sat, r => String(r.satisfaccion.general));
+  const motivos = contar(noGrad, e => e.motivos), modal = contar(lista, e => e.modalidad), general = contar(sat, r => String(r.satisfaccion.general));
   return {
     total: lista.length, respondidas: con.length, graduados: grad.length, noGraduados: noGrad.length,
     sinInformacion: lista.length - grad.length - noGrad.length,
