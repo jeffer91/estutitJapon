@@ -2,7 +2,7 @@ import {ESTADOS, RECUPERACION, ASPECTOS, REQUISITOS} from './catalogo.mjs';
 import {calcular, tieneRequisitos, fechaLocal} from './indicadores.mjs';
 import {CAMPOS} from './validar-importacion.mjs';
 const siNo = x => !x ? '' : x.completa ? 'Sí' : 'No';
-const ficha = e => ({'Cédula': e.cedula, 'Nombres': e.nombres, 'Apellidos': e.apellidos, 'Carrera': e.carrera, 'Período académico': e.periodo, 'Sede': e.sede, 'Nivel': e.nivel || '', 'Niveles aprobados': e.nivelesAprobados || '', 'Horas de prácticas': e.horasPracticas ?? '', 'Prácticas completas': siNo(e.practicas), 'Horas de vinculación': e.horasVinculacion ?? '', 'Vinculación completa': siNo(e.vinculacion)});
+const ficha = e => ({'Cédula': e.documento, 'Documento extranjero': e.extranjero ? 'Sí' : '', 'Nombres': e.nombres, 'Apellidos': e.apellidos, 'Carrera': e.carrera, 'Período académico': e.periodo, 'Sede': e.sede, 'Nivel': e.nivel || '', 'Niveles aprobados': e.nivelesAprobados || '', 'Horas de prácticas': e.horasPracticas ?? '', 'Prácticas completas': siNo(e.practicas), 'Horas de vinculación': e.horasVinculacion ?? '', 'Vinculación completa': siNo(e.vinculacion)});
 const contacto = e => ({'Correo institucional': e.correoInstitucional, 'Correo personal': e.correoPersonal, 'Teléfono': e.telefono});
 const respuesta = r => ({
   'Fecha de respuesta': fechaLocal(r.fecha), 'Estado de titulación': ESTADOS[r.estado], 'Modalidad': r.modalidad, 'Motivos': (r.motivos || []).join('; '), 'Otro motivo': r.otroMotivo || '',
@@ -21,7 +21,7 @@ export const HOJAS = {
   pendientes: ['Estudiantes pendientes', ({lista}) => lista.filter(e => !e.graduado).map(e => ({...ficha(e), ...contacto(e), ...actual(e), 'Modalidad': e.modalidad, 'Intención de culminar': e.intencion, ...gestion(e)}))],
   requisitos: ['Requisitos pendientes', ({lista}) => lista.filter(tieneRequisitos).map(e => ({...ficha(e), 'Estado actual': e.estadoTexto, ...Object.fromEntries(REQUISITOS.map(q => [q, e.motivos.includes(q) ? 'Pendiente' : '']))}))],
   seguimiento: ['Seguimiento', ({lista}) => lista.map(e => ({...ficha(e), ...actual(e), 'Modalidad': e.modalidad, ...gestion(e)}))],
-  historial: ['Historial de gestiones', ({lista, historial}) => { const por = new Map(lista.map(e => [e.cedula, e])); return historial.filter(x => por.has(x.cedula)).map(x => ({'Fecha': new Date(x.fecha).toLocaleString('es-EC', {timeZone: 'America/Guayaquil'}), 'Cédula': x.cedula, 'Estudiante': por.get(x.cedula).nombre, 'Tipo': x.tipo, 'Detalle': x.detalle, 'Responsable': x.responsable})); }],
+  historial: ['Historial de gestiones', ({lista, historial}) => { const por = new Map(lista.map(e => [e.cedula, e])); return historial.filter(x => por.has(x.cedula)).map(x => ({'Fecha': new Date(x.fecha).toLocaleString('es-EC', {timeZone: 'America/Guayaquil'}), 'Cédula': por.get(x.cedula).documento, 'Estudiante': por.get(x.cedula).nombre, 'Tipo': x.tipo, 'Detalle': x.detalle, 'Responsable': x.responsable})); }],
   indicadores: ['Indicadores', ({lista}) => {
     const k = calcular(lista), f = (g, n, v) => ({'Grupo': g, 'Indicador': n, 'Valor': v});
     return [f('General', 'Total de estudiantes', k.total), f('General', 'Encuestas respondidas', k.respondidas), f('General', 'Estudiantes graduados', k.graduados), f('General', 'Estudiantes no graduados', k.noGraduados), f('General', 'Sin información', k.sinInformacion),

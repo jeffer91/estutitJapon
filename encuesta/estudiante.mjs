@@ -1,4 +1,4 @@
-import * as K from './catalogo.mjs';
+import * as K from './catalogo.mjs?v=13';
 import {WHATSAPP_TITULACION, VERSION_CONSENTIMIENTO} from './config.js';
 import {h, selector, campo, aviso, ocupado, enlaceWhatsApp} from './ui.mjs';
 const vista = document.getElementById('vista'), wa = document.getElementById('whatsapp');
@@ -19,19 +19,19 @@ function paso(n, ...nodos) {
 function identificar() {
   perfil = null;
   const msg = h('p', {hidden: true, role: 'alert'}), boton = h('button', {}, 'Continuar');
-  const cedula = h('input', {name: 'cedula', inputmode: 'numeric', maxlength: 10, autocomplete: 'off', required: true, placeholder: '10 dígitos'});
+  const cedula = h('input', {name: 'cedula', maxlength: 24, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', required: true});
   const acepto = h('input', {type: 'checkbox', required: true});
   paso(0, h('form', {class: 'panel', novalidate: true, onsubmit: ev => {
     ev.preventDefault();
     ocupado(boton, msg, async () => {
-      const c = cedula.value.replace(/\D/g, '');
-      if (!K.cedulaConFormato(c)) throw new Error('Escribe los 10 dígitos de tu cédula, sin guion.');
+      const doc = K.normalizarDocumento(cedula.value);
+      if (doc.length < 5 || doc.length > 20 || !/\d/.test(doc)) throw new Error('Escribe los 10 dígitos de tu cédula o el número completo de tu pasaporte.');
       if (!acepto.checked) throw new Error('Para continuar debes aceptar el tratamiento de tus datos.');
-      const p = await (await api()).perfil(c);
-      if (!p) throw new Error('No encontramos esa cédula en la base de Titulación. Revísala o escribe a Titulación con el botón de abajo.');
+      const p = await (await api()).perfil(K.cedulaConFormato(doc) ? doc : K.idDocumento(doc));
+      if (!p) throw new Error(/^\d+$/.test(doc) && doc.length !== 10 ? `Escribiste ${doc.length} dígitos. Si tienes cédula ecuatoriana, deben ser 10. Si tu documento es extranjero, revísalo o escribe a Titulación con el botón de abajo.` : 'No encontramos ese documento en la base de Titulación. Revísalo o escribe a Titulación con el botón de abajo.');
       perfil = p; encuesta();
     }, error);
-  }}, h('h2', {}, 'Identifícate'), campo('Número de cédula', cedula),
+  }}, h('h2', {}, 'Identifícate'), campo('Número de cédula o pasaporte', cedula, 'Si eres extranjero, escribe el documento con el que te matriculaste.'),
   h('label', {class: 'marca'}, acepto, h('span', {}, 'Acepto que el Instituto Superior Tecnológico Japón use mis datos y respuestas para dar seguimiento a mi titulación y mejorar sus servicios.')), msg, boton));
   cedula.focus({preventScroll: true});
 }

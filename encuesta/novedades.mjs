@@ -6,7 +6,7 @@ const idDe = r => `${persona(r)}|${norma(r.carrera)}`;
 
 function motivo(x) {
   const c = x.registro.cedula;
-  if (!/^\d{10}$/.test(c)) return !c ? 'No tiene cédula registrada' : /\D/.test(c) ? 'Contiene letras o signos; puede ser pasaporte u otro documento' : `Tiene ${c.length} dígitos y deben ser 10`;
+  if (!/^\d{10}$/.test(c)) return !c ? 'No tiene cédula registrada' : /\D/.test(c) ? 'Contiene letras o signos que no corresponden a una cédula ni a un pasaporte' : `Tiene ${c.length} dígitos y deben ser 10`;
   if (x.tipo === 'duplicado' && x.original && !mismaPersona(x.registro, x.original.registro)) return `La misma cédula figura para ${x.original.registro.apellidos} ${x.original.registro.nombres} (${x.original.registro.carrera})`;
   if (x.avisos.some(a => a.includes('dígito verificador'))) return 'El dígito verificador no coincide; puede haber un número mal escrito';
   return '';
@@ -18,7 +18,7 @@ export function detectar(filas) {
     if (x.tipo === 'omitido' || !(x.registro.apellidos || x.registro.nombres)) continue;
     const m = motivo(x); if (!m) continue;
     const r = x.registro;
-    por.set(idDe(r), {id: idDe(r), cedula: r.cedula, nombres: r.nombres, apellidos: r.apellidos, carrera: r.carrera, motivo: m, origen: [x.archivo, 'fila ' + x.fila].filter(Boolean).join(', ')});
+    por.set(idDe(r), {id: idDe(r), cedula: r.cedula, nombres: r.nombres, apellidos: r.apellidos, carrera: r.carrera, motivo: m, registro: {...r}, origen: [x.archivo, 'fila ' + x.fila].filter(Boolean).join(', ')});
   }
   return [...por.values()];
 }
@@ -27,12 +27,14 @@ export function fusionar(previas, filas, dia) {
   const ahora = new Map(detectar(filas).map(n => [n.id, n])), bien = new Set(filas.filter(x => ['nuevo', 'actualiza', 'igual', 'duplicado'].includes(x.tipo)).map(x => idDe(x.registro)).filter(id => !ahora.has(id)));
   const lista = previas.map(p => {
     const n = ahora.get(p.id); ahora.delete(p.id);
-    if (n) return p.estado === 'corregida' || n.cedula !== p.cedula ? {...n, estado: 'pendiente', fecha: dia} : {...p, motivo: n.motivo, origen: n.origen};
+    if (n) return p.estado === 'corregida' || n.cedula !== p.cedula ? {...n, estado: 'pendiente', fecha: dia} : {...p, motivo: n.motivo, origen: n.origen, registro: n.registro};
     return bien.has(p.id) && p.estado !== 'corregida' ? {...p, estado: 'corregida', fecha: dia} : p;
   });
   for (const n of ahora.values()) lista.push({...n, estado: 'pendiente', fecha: dia});
   return {lista, cambios: JSON.stringify(lista) !== JSON.stringify(previas), nuevas: ahora.size};
 }
+// Se puede confirmar como extranjero si hay un documento escrito y el problema no es que lo compartan dos personas.
+export const puedeSerExtranjero = n => /^[A-Z0-9]{5,20}$/i.test(n.cedula) && !n.motivo.startsWith('La misma');
 export function cuerpo(lista, nombre = '') {
   const una = lista.length === 1;
   return `${nombre.trim() ? `Hola, ${nombre.trim()}:` : 'Buen día:'}\n\nAl revisar a los estudiantes de nivel 4 que están en titulación encontramos ${una ? 'una cédula' : `${lista.length} cédulas`} con novedades. Esto puede impedir que ${una ? 'el estudiante responda' : 'respondan'} la encuesta de titulación.\n\n`

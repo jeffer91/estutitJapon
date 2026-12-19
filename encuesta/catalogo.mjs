@@ -96,6 +96,18 @@ export function cedulaValida(c) { // Dígito verificador ecuatoriano
   return (10 - suma % 10) % 10 === Number(c[9]);
 }
 
+// Documentos extranjeros (pasaporte o cédula de otro país). Las reglas de Firebase guardan cada ficha con 10 dígitos,
+// así que se usa un identificador derivado que empieza en 99, provincia que no existe en las cédulas ecuatorianas.
+export const normalizarDocumento = t => String(t ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+export function idDocumento(t) {
+  const d = normalizarDocumento(t); let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < d.length; i++) { const c = d.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return '99' + String((4294967296 * (2097151 & b) + (a >>> 0)) % 1e8).padStart(8, '0');
+}
+// Con letras y números es un pasaporte. Uno con 10 dígitos más letras parece una cédula mal escrita.
+export const pareceExtranjero = t => /^[A-Z0-9]{5,20}$/.test(t) && /[A-Z]/.test(t) && /\d/.test(t) && t.replace(/\D/g, '').length !== 10;
+
 const texto = (v, max) => typeof v === 'string' ? v.trim().slice(0, max) : '';
 const entero = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
 // Devuelve {respuesta, errores}. Se ejecuta al enviar y otra vez al recibir: nunca se confía en el navegador del estudiante.

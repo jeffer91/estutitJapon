@@ -7,7 +7,8 @@ import * as c from '../encuesta/cripto.mjs';
 import {bloqueReglas, HUELLA_PENDIENTE} from '../encuesta/reglas.mjs';
 import {unir, calcular, filtrar, evolucion} from '../encuesta/indicadores.mjs';
 import {HOJAS, libro, plantilla} from '../encuesta/exportar.mjs';
-import {fusionar, cuerpo} from '../encuesta/novedades.mjs';
+import * as K from '../encuesta/catalogo.mjs';
+import {fusionar, cuerpo, puedeSerExtranjero} from '../encuesta/novedades.mjs';
 import {createRequire} from 'node:module';
 const XLSX = createRequire(import.meta.url)('../encuesta/vendor/xlsx.full.min.js');
 
@@ -78,7 +79,7 @@ test('prácticas de 240 h y vinculación de 96 h', () => {
 test('novedades de cédula: detección, estado y corrección', () => {
   const f = (id, a, n, c = 'X', nivel = '4TO NIVEL') => ({Cédula: id, Apellidos: a, Nombres: n, Carrera: c, Nivel: nivel});
   const filas = x => validarImportacion(x).filas;
-  const uno = filas([f('5289496', 'SOTO', 'MIGUEL'), f('1710034065', 'ARIAS', 'SAMANTA'), f('1710034065', 'Arias', 'Samanta', 'Y'), f('1710034065', 'PAZ', 'ANA'), f('1710034066', 'LEON', 'EVA'), f('12', 'OTRO', 'NIVEL', 'X', '1ER NIVEL'), f('AB12345', 'ROE', 'JAN')]);
+  const uno = filas([f('5289496', 'SOTO', 'MIGUEL'), f('1710034065', 'ARIAS', 'SAMANTA'), f('1710034065', 'Arias', 'Samanta', 'Y'), f('1710034065', 'PAZ', 'ANA'), f('1710034066', 'LEON', 'EVA'), f('12', 'OTRO', 'NIVEL', 'X', '1ER NIVEL'), f('1710034065A', 'ROE', 'JAN')]);
   assert.match(uno[2].errores[0], /Mismo estudiante, ya incluido en X/); assert.match(uno[3].errores[0], /también figura para ARIAS SAMANTA/);
   const a = fusionar([], uno, '2026-12-19');
   assert.deepEqual(a.lista.map(x => x.apellidos), ['SOTO', 'PAZ', 'LEON', 'ROE']); assert.match(a.lista[0].motivo, /7 dígitos/); assert.equal(a.nuevas, 4);
@@ -87,6 +88,19 @@ test('novedades de cédula: detección, estado y corrección', () => {
   const b = fusionar(rep, filas([f('0102030400', 'SOTO', 'MIGUEL')]), '2026-12-20');
   assert.deepEqual(b.lista.map(x => x.estado), ['corregida', 'pendiente', 'pendiente', 'pendiente']);
   assert.ok(cuerpo([a.lista[0]], 'Ana').startsWith('Hola, Ana:') && cuerpo(a.lista).includes('4 cédulas'));
+});
+test('documentos extranjeros', () => {
+  const f = (id, a) => ({Cédula: id, Apellidos: a, Nombres: 'N', Carrera: 'X', Nivel: '4'});
+  const ids = new Set(Array.from({length: 2000}, (_, i) => K.idDocumento('AB' + (100000 + i)))); assert.ok(ids.size >= 1999);
+  assert.match(K.idDocumento('ab-123 456'), /^99\d{8}$/); assert.equal(K.idDocumento('ab-123 456'), K.idDocumento('AB123456')); assert.ok(!cedulaValida(K.idDocumento('AB123456')));
+  const datos = [f('ab-123456', 'ROE'), f('5289496', 'SOTO'), f('1012345678', 'DIAZ'), f('S/N', 'NADIE')];
+  const a = validarImportacion(datos).filas; assert.deepEqual(a.map(x => x.tipo), ['nuevo', 'error', 'nuevo', 'error']); assert.equal(a[0].registro.documento, 'AB123456');
+  assert.deepEqual(fusionar([], a, 'd').lista.map(x => [x.apellidos, puedeSerExtranjero(x)]), [['SOTO', true], ['DIAZ', true], ['NADIE', false]]);
+  const b = validarImportacion(datos, {}, {extranjeros: ['5289496', '1012345678']}).filas;
+  assert.deepEqual(b.map(x => [x.tipo, x.registro.cedula]), [['nuevo', K.idDocumento('AB123456')], ['nuevo', K.idDocumento('5289496')], ['nuevo', '1012345678'], ['error', 'S/N']]);
+  assert.deepEqual(fusionar([], b, 'd').lista.map(x => x.apellidos), ['NADIE']);
+  const l = unir({perfiles: {[b[1].registro.cedula]: b[1].registro}, respuestas: {}, seguimiento: {}}); assert.equal(l[0].documento, '5289496'); assert.equal(filtrar(l, {texto: '5289496'}).length, 1);
+  assert.ok(validarRespuesta({...VACIO, cedula: b[1].registro.cedula, estado: 1, motivos: ['Biblioteca'], intencion: 'En 30 días'}).respuesta);
 });
 test('exportación: todas las hojas y ceros iniciales', () => {
   const d = D;

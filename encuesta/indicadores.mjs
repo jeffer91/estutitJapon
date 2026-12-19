@@ -22,7 +22,7 @@ export function unir({perfiles, respuestas, seguimiento}, dia = hoy()) {
     // Si administración cambió el estado, las fechas de la respuesta anterior ya no miden la espera actual.
     const e = r && estado === r.estado ? espera(r, dia) : null;
     return {
-      ...p, nombre: `${p.apellidos} ${p.nombres}`.trim(), r, s, estado, estadoTexto: ESTADOS[estado] ?? 'Sin información',
+      ...p, extranjero: !!p.documento, documento: p.documento || p.cedula, nombre: `${p.apellidos} ${p.nombres}`.trim(), r, s, estado, estadoTexto: ESTADOS[estado] ?? 'Sin información',
       graduado: estado === GRADUADO, motivos: estado === GRADUADO ? [] : (r?.motivos ?? []).filter(m => !cumplidos.includes(m)), practicas, vinculacion,
       modalidad: s.modalidad || p.modalidadTitulacion || r?.modalidad || '', intencion: estado === GRADUADO ? '' : r?.intencion ?? '',
       espera: e, respuestas: cuantas[p.cedula] || 0, fechaRespuesta: fechaLocal(r?.fecha), recuperacion: s.recuperacion || 1
@@ -41,7 +41,7 @@ export function filtrar(lista, f) {
     && (!f.desde || (e.fechaRespuesta && e.fechaRespuesta >= f.desde)) && (!f.hasta || (e.fechaRespuesta && e.fechaRespuesta <= f.hasta))
     && (!f.dias || (e.espera && e.espera.dias >= Number(f.dias)))
     && (!f.contacto || (e.s.proximoContacto && e.s.proximoContacto <= f.contacto))
-    && (!q || (e.nombre + ' ' + e.nombres + ' ' + e.apellidos + ' ' + e.cedula).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(q)));
+    && (!q || (e.nombre + ' ' + e.nombres + ' ' + e.apellidos + ' ' + e.documento).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(q)));
 }
 
 export const tieneRequisitos = e => !e.graduado && (e.estado === 1 || e.motivos.some(m => REQUISITOS.includes(m)));

@@ -1,5 +1,5 @@
-import {cedulaValida} from './catalogo.mjs';
-import {mismaPersona} from './novedades.mjs';
+import {cedulaValida, idDocumento, normalizarDocumento, pareceExtranjero} from './catalogo.mjs?v=13';
+import {mismaPersona} from './novedades.mjs?v=13';
 export const CAMPOS = [
   ['cedula', 'Cédula', true, ['ci', 'identificacion', 'numero de cedula']], ['nombres', 'Nombres', true, ['nombre']], ['apellidos', 'Apellidos', true, ['apellido']],
   ['carrera', 'Carrera', true, []], ['periodo', 'Período académico', false, ['periodo']], ['sede', 'Sede', false, []],
@@ -50,7 +50,7 @@ export function filaEncabezado(matriz) {
 
 // filas: objetos por encabezado. existentes: {cedula: ficha}. Clasifica cada fila sin escribir nada.
 // opciones.periodo se aplica a las filas que no traen período.
-export function validarImportacion(filas, existentes = {}, {periodo = '', exigirNivel = false} = {}) {
+export function validarImportacion(filas, existentes = {}, {periodo = '', exigirNivel = false, extranjeros = []} = {}) {
   const encabezados = [...new Set(filas.flatMap(f => Object.keys(f)))], columna = {};
   for (const c of CAMPOS) columna[c.id] = encabezados.find(h => [norma(c.nombre), ...c.alias].includes(norma(h)));
   const busca = (...n) => encabezados.find(h => n.includes(norma(h)));
@@ -59,7 +59,7 @@ export function validarImportacion(filas, existentes = {}, {periodo = '', exigir
   if (juntos) columna.nombres = columna.apellidos = completo;
   const faltan = CAMPOS.filter(c => c.obligatorio && !columna[c.id]).map(c => c.nombre);
   if (faltan.length) return {faltan, filas: []};
-  const vistos = new Map(), salida = [];
+  const vistos = new Map(), salida = [], confirmados = new Set(extranjeros);
   let subniveles = null, archivoActual = null; // segunda fila de encabezados del reporte: I NIVEL, II NIVEL…
   for (const [i, f] of filas.entries()) {
     const fila = (f.__rowNum__ ?? i + 1) + 1, errores = [], avisos = [];
@@ -80,9 +80,11 @@ export function validarImportacion(filas, existentes = {}, {periodo = '', exigir
     r.telefono = elegirTelefono(r.telefono || (telefonos ? f[telefonos] : ''));
     r.periodo ||= limpio(periodo);
     r.cedula = r.cedula.replace(/[\s.'-]/g, '');
-    if (/^\d{9}$/.test(r.cedula)) { r.cedula = '0' + r.cedula; avisos.push('Se restituyó el cero inicial de la cédula'); }
+    const doc = normalizarDocumento(r.cedula), confirmado = confirmados.has(doc);
+    if (!/^\d{10}$/.test(doc) && (confirmado || pareceExtranjero(doc))) { r.documento = doc; r.cedula = idDocumento(doc); avisos.push('Documento extranjero'); }
+    else if (/^\d{9}$/.test(r.cedula)) { r.cedula = '0' + r.cedula; avisos.push('Se restituyó el cero inicial de la cédula'); }
     if (!/^\d{10}$/.test(r.cedula)) errores.push('La cédula debe tener 10 dígitos');
-    else if (!cedulaValida(r.cedula)) avisos.push('El dígito verificador de la cédula no coincide');
+    else if (!r.documento && !confirmado && !confirmados.has(r.cedula) && !cedulaValida(r.cedula)) avisos.push('El dígito verificador de la cédula no coincide');
     for (const c of CAMPOS) if (c.obligatorio && c.id !== 'cedula' && !r[c.id]) errores.push('Falta ' + c.nombre);
     for (const [k, n] of Object.entries(LARGO)) if (r[k].length > n) errores.push(CAMPOS.find(c => c.id === k).nombre + ' demasiado largo');
     for (const k of ['correoInstitucional', 'correoPersonal']) if (r[k] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r[k])) { avisos.push('Correo no válido, se omite: ' + r[k]); r[k] = ''; }

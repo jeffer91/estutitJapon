@@ -31,6 +31,8 @@ Conexión directa del navegador a Firestore (proyecto `japon-49890`, plan Spark)
 - **Cuota Spark:** 50 000 lecturas y 20 000 escrituras al día para todo el proyecto. Importar un estudiante usa unas dos escrituras. El panel guarda una copia local cifrada para descargar solo los cambios.
 - Antes de usar datos reales, la institución debe aprobar el aviso de privacidad: responsable, plazo de conservación y canal para ejercer derechos.
 
+- **Documentos extranjeros:** los pasaportes con letras y números se aceptan solos; los que tienen solo números se confirman en «Novedades». La ficha se guarda con un identificador de 10 dígitos que empieza en 99, para no cambiar las reglas, y el documento real solo está en el expediente privado.
+
 ## Criterios de cálculo
 
 - **Graduado:** estado 9. Quien ya se incorporó y espera el título (estado 8) cuenta como no graduado.

@@ -1,12 +1,12 @@
-import * as K from './catalogo.mjs?v=8';
+import * as K from './catalogo.mjs?v=13';
 import {h, selector, campo, tabla, aviso, ocupado, telefonoWhatsApp, enlaceWhatsApp} from './ui.mjs';
-import {unir, filtrar, calcular, fechaLocal} from './indicadores.mjs?v=10';
+import {unir, filtrar, calcular, fechaLocal} from './indicadores.mjs?v=13';
 import * as G from './graficos.mjs';
 import {PERIODO_ACTUAL} from './config.js';
-import {validarImportacion, filaEncabezado, CAMPOS, NIVEL_TITULACION} from './validar-importacion.mjs?v=12';
-import {HOJAS, libro, plantilla} from './exportar.mjs?v=10';
+import {validarImportacion, filaEncabezado, CAMPOS, NIVEL_TITULACION} from './validar-importacion.mjs?v=13';
+import {HOJAS, libro, plantilla} from './exportar.mjs?v=13';
 import {generarClave, huellaDeClave, claveConFormato} from './cripto.mjs';
-import {fusionar, cuerpo} from './novedades.mjs?v=12';
+import {fusionar, cuerpo, puedeSerExtranjero} from './novedades.mjs?v=13';
 import {bloqueReglas} from './reglas.mjs';
 import {leerCopia, guardarCopia, borrarCopia} from './cache.mjs';
 const vista = document.getElementById('vista'), sesion = document.getElementById('sesion');
@@ -150,7 +150,7 @@ function barraFiltros() {
   const extra = ['periodo', 'sede', 'nivel', 'modalidad', 'carpeta', 'practicas', 'vinculacion', 'requisito', 'intencion', 'recuperacion', 'desde', 'hasta', 'dias', 'contacto'].some(k => filtros[k]);
   contar();
   return h('section', {class: 'panel filtros', 'aria-label': 'Filtros'}, h('div', {class: 'rejilla'},
-    inp('texto', 'Buscar', {type: 'search', placeholder: 'Nombre o cédula'}), sel('carrera', 'Carrera', unicos('carrera')), sel('estado', 'Estado de titulación', [['sin', 'Sin información'], ...Object.entries(K.ESTADOS)])),
+    inp('texto', 'Buscar', {type: 'search', placeholder: 'Nombre, cédula o pasaporte'}), sel('carrera', 'Carrera', unicos('carrera')), sel('estado', 'Estado de titulación', [['sin', 'Sin información'], ...Object.entries(K.ESTADOS)])),
   h('details', {open: extra}, h('summary', {}, 'Más filtros'), h('div', {class: 'rejilla'}, sel('periodo', 'Período académico', unicos('periodo')), sel('sede', 'Sede', unicos('sede')), sel('nivel', 'Nivel', unicos('nivel')), sel('modalidad', 'Modalidad', K.MODALIDADES.map(propio)), sel('carpeta', 'Carpeta', [['si', 'Entregada'], ['no', 'Pendiente']]), sel('practicas', 'Prácticas (240 h)', [['si', 'Completas'], ['no', 'Incompletas']]), sel('vinculacion', 'Vinculación (96 h)', [['si', 'Completa'], ['no', 'Incompleta']]), sel('requisito', 'Requisito pendiente', K.REQUISITOS.map(propio)),
     sel('intencion', 'Intención de culminar', K.INTENCIONES.map(propio)), sel('recuperacion', 'Etapa de recuperación', Object.entries(K.RECUPERACION)), inp('desde', 'Respondió desde', {type: 'date'}), inp('hasta', 'Respondió hasta', {type: 'date'}), inp('dias', 'Días de espera, mínimo', {type: 'number', min: 0}),
     h('label', {class: 'marca'}, h('input', {type: 'checkbox', checked: !!filtros.contacto, onchange: e => pon('contacto', e.target.checked ? K.hoy() : '')}), h('span', {}, 'Contacto programado para hoy o vencido')))),
@@ -186,7 +186,7 @@ function verEstudiantes(l) {
   const paginas = Math.ceil(l.length / POR_PAGINA); pagina = Math.min(pagina, paginas - 1);
   const ir = n => { pagina = n; contenido(); };
   return h('section', {class: 'panel'}, tabla(['Estudiante', 'Carrera', 'Nivel', 'Estado de titulación', 'Modalidad', 'Prácticas', 'Vinculación', 'Carpeta', 'Etapa', 'Espera', 'Próximo contacto', 'Responsable'], l.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA).map(e => [
-    h('button', {class: 'enlace', onclick: () => ficha(e.cedula)}, e.nombre, h('small', {}, e.cedula)), e.carrera, (e.nivel || '').replace('Nivel ', ''), e.estadoTexto, e.modalidad, horasCorto(e.practicas), horasCorto(e.vinculacion), e.s.carpeta ? 'Entregada' : 'Pendiente', K.RECUPERACION[e.recuperacion], e.espera ? `${e.espera.dias} días` : '', e.s.proximoContacto || '', e.s.responsable || ''])),
+    h('button', {class: 'enlace', onclick: () => ficha(e.cedula)}, e.nombre, h('small', {}, e.documento, e.extranjero ? ' · extranjero' : '')), e.carrera, (e.nivel || '').replace('Nivel ', ''), e.estadoTexto, e.modalidad, horasCorto(e.practicas), horasCorto(e.vinculacion), e.s.carpeta ? 'Entregada' : 'Pendiente', K.RECUPERACION[e.recuperacion], e.espera ? `${e.espera.dias} días` : '', e.s.proximoContacto || '', e.s.responsable || ''])),
   paginas > 1 && h('div', {class: 'acciones'}, h('button', {class: 'secundario', disabled: !pagina, onclick: () => ir(pagina - 1)}, 'Anterior'), h('span', {}, `Página ${pagina + 1} de ${paginas}`), h('button', {class: 'secundario', disabled: pagina === paginas - 1, onclick: () => ir(pagina + 1)}, 'Siguiente')));
 }
 
@@ -249,7 +249,7 @@ function ficha(cedula) {
   const elegir = (n, foco) => { pestanas.forEach((b, i) => { b.setAttribute('aria-selected', String(i === n)); b.tabIndex = i === n ? 0 : -1; hojas[i].hidden = i !== n; }); if (foco) pestanas[n].focus(); };
   const d = h('dialog', {class: 'f-ficha', 'aria-label': 'Ficha de ' + nombre},
     h('div', {class: 'f-solo-papel f-membrete'}, h('img', {src: '../logo.svg', alt: 'Universitario Japón'}), h('span', {}, `Ficha del estudiante · ${K.hoy()}`)),
-    h('div', {class: 'f-cabecera'}, h('span', {class: 'f-inicial', 'aria-hidden': 'true'}, iniciales.toUpperCase()), h('div', {class: 'f-quien'}, h('h2', {}, nombre), h('p', {}, ['C.I. ' + e.cedula, e.carrera, e.sede, e.periodo, e.nivel].filter(Boolean).join('  ·  '))),
+    h('div', {class: 'f-cabecera'}, h('span', {class: 'f-inicial', 'aria-hidden': 'true'}, iniciales.toUpperCase()), h('div', {class: 'f-quien'}, h('h2', {}, nombre), h('p', {}, [(e.extranjero ? 'Doc. extranjero ' : 'C.I. ') + e.documento, e.carrera, e.sede, e.periodo, e.nivel].filter(Boolean).join('  ·  '))),
       h('button', {class: 'f-cerrar', type: 'button', 'aria-label': 'Cerrar ficha', onclick: () => d.close()}, '×')),
     h('div', {class: 'f-cuerpo'}, avance,
       h('div', {class: 'acciones f-acciones'}, tel ? h('a', {class: 'boton', target: '_blank', rel: 'noopener', href: enlaceWhatsApp(tel, saludo)}, 'WhatsApp') : h('span', {class: 'nota'}, 'Sin teléfono válido para WhatsApp.'),
@@ -276,7 +276,7 @@ function ficha(cedula) {
 }
 
 // ---------- Novedades de cédula ----------
-const novedades = () => ({lista: [], correo: '', nombre: '', ...(datos?.seguimiento.novedades ?? {})});
+const novedades = () => ({lista: [], correo: '', nombre: '', extranjeros: [], ...(datos?.seguimiento.novedades ?? {})});
 const LOTE_NOVEDADES = 15; // un enlace de Outlook más largo puede cortarse
 let verEstado = 'pendiente';
 function verNovedades() {
@@ -298,13 +298,23 @@ function verNovedades() {
   copiar.onclick = async () => { await navigator.clipboard.writeText(cuerpo(sel(), nombreC.value)); copiar.textContent = 'Mensaje copiado'; };
   marcar.onclick = () => ocupado(marcar, msg, async () => { const n = sel().length; await pasar(new Set(sel().map(x => x.id)), 'reportada'); mostrar(); aviso(document.getElementById('general'), `${n} ${n === 1 ? 'novedad marcada' : 'novedades marcadas'} como reportadas.`); }, e => error(e)).then(() => marcar.isConnected && rotulos());
   const cambiar = (x, estado, texto) => { const b = h('button', {type: 'button', class: 'enlace'}, texto); b.onclick = () => ocupado(b, msg, async () => { await pasar(new Set([x.id]), estado); mostrar(); }, e => error(e)); return b; };
+  // Confirma el documento y carga al estudiante con los datos leídos del Excel.
+  const extranjero = x => { const b = h('button', {type: 'button', class: 'enlace'}, 'Es extranjero'); b.onclick = () => ocupado(b, msg, async () => {
+    const doc = K.normalizarDocumento(x.cedula);
+    if (!confirm(`¿Confirmas que ${doc} es el documento extranjero correcto de ${propio(`${x.apellidos} ${x.nombres}`)}? Con ese número responderá la encuesta.`)) return;
+    if (!x.registro) throw new Error('Vuelve a subir el Excel de este estudiante y guarda; después podrás confirmarlo.');
+    const reg = /^\d{10}$/.test(doc) ? x.registro : {...x.registro, cedula: K.idDocumento(doc), documento: doc};
+    if (!datos.perfiles[reg.cedula]) await api.importar([reg]);
+    await guardar({extranjeros: [...new Set([...todo.extranjeros, doc])], lista: todo.lista.map(n => n.id === x.id ? {...n, estado: 'corregida', motivo: 'Documento extranjero confirmado', fecha: K.hoy()} : n)});
+    await traer(); mostrar(); aviso(document.getElementById('general'), `${propio(`${x.apellidos} ${x.nombres}`)} ya está en el panel con su documento extranjero ${doc}.`);
+  }, e => error(e)); return b; };
   rotulos();
-  return h('section', {class: 'panel'}, h('h2', {}, 'Novedades de cédula'), h('p', {}, 'Se detectan al importar: cédulas incompletas, con letras, mal escritas o asignadas a dos personas. Cuando vuelvas a subir el Excel corregido, pasan solas a «Corregidas».'),
+  return h('section', {class: 'panel'}, h('h2', {}, 'Novedades de cédula'), h('p', {}, 'Se detectan al importar: cédulas incompletas, mal escritas o asignadas a dos personas. Cuando vuelvas a subir el Excel corregido, pasan solas a «Corregidas». Los pasaportes con letras y números se aceptan solos; si el documento extranjero tiene solo números, pulsa «Es extranjero».'),
     h('div', {class: 'acciones', role: 'group', 'aria-label': 'Estado'}, Object.entries(E).map(([k, t]) => h('button', {type: 'button', class: k === verEstado ? '' : 'secundario', 'aria-pressed': String(k === verEstado), onclick: () => { verEstado = k; contenido(); }}, `${t} (${entero(deEstado(k).length)})`))),
     verEstado === 'pendiente' && visibles.length > 0 && [h('div', {class: 'rejilla'}, campo('Correo de quien corrige', correoC), campo('Nombre para el saludo (opcional)', nombreC)), h('div', {class: 'acciones'}, abrirB, marcar, copiar)], msg,
     visibles.length ? tabla([verEstado === 'pendiente' ? 'Incluir' : 'Fecha', 'Estudiante', 'Cédula registrada', 'Carrera', 'Novedad', 'Origen', ''], visibles.map(x => [
       verEstado === 'pendiente' ? h('input', {type: 'checkbox', class: 'casilla', checked: elegidas.has(x.id), 'aria-label': `Incluir a ${x.apellidos} ${x.nombres}`, onchange: ev => { if (ev.target.checked) elegidas.add(x.id); else elegidas.delete(x.id); rotulos(); }}) : x.fecha,
-      propio(`${x.apellidos} ${x.nombres}`), x.cedula || 'Sin dato', x.carrera, x.motivo, h('span', {class: 'nombre-archivo'}, x.origen), verEstado === 'corregida' ? cambiar(x, 'pendiente', 'Reabrir') : cambiar(x, 'corregida', 'Marcar corregida')]))
+      propio(`${x.apellidos} ${x.nombres}`), x.cedula || 'Sin dato', x.carrera, x.motivo, h('span', {class: 'nombre-archivo'}, x.origen), verEstado === 'corregida' ? cambiar(x, 'pendiente', 'Reabrir') : h('div', {class: 'f-acciones-fila'}, cambiar(x, 'corregida', 'Marcar corregida'), puedeSerExtranjero(x) && extranjero(x))]))
       : h('p', {class: 'vacio'}, verEstado === 'pendiente' ? 'No hay novedades por reportar. Se agregan al importar los Excel.' : 'No hay novedades en este estado.'));
 }
 
@@ -312,7 +322,7 @@ function verNovedades() {
 // Abre borradores en Outlook web; quien envía es la persona. Nada sale de aquí automáticamente.
 const LOTE_CORREO = 10, ENCUESTA_URL = new URL('./', location.href.split(/[?#]/)[0]).href;
 const correo = {grupo: 'nuevos', cual: 'correoInstitucional', modo: 'uno', asunto: 'Encuesta de titulación - Universitario Japón',
-  texto: `Hola, {nombre}:\n\nLa Coordinación de Titulación del Universitario Japón quiere conocer en qué etapa está tu proceso de titulación para poder acompañarte.\n\nResponde esta encuesta con tu número de cédula. Toma pocos minutos:\n${ENCUESTA_URL}\n\nGracias por tu tiempo.\n\nCoordinación de Titulación\nUniversitario Japón`};
+  texto: `Hola, {nombre}:\n\nLa Coordinación de Titulación del Universitario Japón quiere conocer en qué etapa está tu proceso de titulación para poder acompañarte.\n\nResponde esta encuesta con tu número de cédula o pasaporte. Toma pocos minutos:\n${ENCUESTA_URL}\n\nGracias por tu tiempo.\n\nCoordinación de Titulación\nUniversitario Japón`};
 const enlaceOutlook = p => 'https://outlook.office.com/mail/deeplink/compose?' + Object.entries(p).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 const direccion = e => correo.cual === 'correoPersonal' ? e.correoPersonal || e.correoInstitucional : e.correoInstitucional || e.correoPersonal;
 const mensajePara = nombre => nombre ? correo.texto.replace(/\{nombre\}/g, () => nombre) : correo.texto.replace(/,?\s*\{nombre\}/g, '');
@@ -396,8 +406,8 @@ function verImportar() {
     res.replaceChildren(); listado.replaceChildren();
     if (!archivos.length) return;
     const filas = archivos.flatMap(a => a.filas), varios = archivos.length > 1;
-    const v = filas.length ? validarImportacion(filas, datos.perfiles, {periodo: periodo.value, exigirNivel: true}) : {filas: []};
-    const de = (a, f) => validarImportacion(a.filas, {}, {exigirNivel: true}).filas.filter(f).length;
+    const v = filas.length ? validarImportacion(filas, datos.perfiles, {periodo: periodo.value, exigirNivel: true, extranjeros: novedades().extranjeros}) : {filas: []};
+    const de = (a, f) => validarImportacion(a.filas, {}, {exigirNivel: true, extranjeros: novedades().extranjeros}).filas.filter(f).length;
     listado.replaceChildren(h('h3', {}, varios ? `${archivos.length} archivos` : '1 archivo'), tabla(['Archivo', 'De nivel 4', 'Otros niveles', 'Resultado', ''], archivos.map(a => [h('span', {class: 'nombre-archivo'}, a.nombre), a.error ? '' : entero(de(a, x => x.registro.nivel === NIVEL_TITULACION)), a.error ? '' : entero(de(a, x => x.tipo === 'omitido')),
       a.error ? h('span', {class: 'etiqueta error'}, 'No se usará. ' + a.error) : h('span', {class: 'cumple'}, '✓ Leído'), h('button', {type: 'button', class: 'enlace', 'aria-label': 'Quitar ' + a.nombre, onclick: () => { if (trabajando) return; archivos = archivos.filter(x => x !== a); vistaPrevia(); }}, 'Quitar')])));
     if (!v.filas.length) return;
@@ -427,7 +437,7 @@ function verImportar() {
       deNivel.size > 0 && h('p', {}, 'Nivel 4 por carrera: ' + [...v.filas.filter(x => x.registro.carrera && x.registro.nivel === NIVEL_TITULACION && x.tipo !== 'duplicado').reduce((m, x) => m.set(x.registro.carrera, (m.get(x.registro.carrera) || 0) + 1), new Map())].map(([c, k]) => `${c} (${entero(k)})`).join(', ')), x.length > 9000 && h('p', {class: 'aviso'}, 'Firebase gratuito admite 20 000 escrituras diarias y cada estudiante usa unas dos. Si se alcanza el límite, carga los mismos archivos al día siguiente para continuar.'),
       nov.nuevas > 0 && h('p', {class: 'aviso'}, `Hay ${entero(nov.nuevas)} ${nov.nuevas === 1 ? 'novedad' : 'novedades'} de cédula. Al guardar quedarán en «Novedades» para que puedas reportarlas.`),
       sobran.length > 0 && h('label', {class: 'marca'}, quitar, h('span', {}, `Quitar del panel a ${entero(sobran.length)} estudiantes que no son de nivel 4`)), h('div', {class: 'acciones'}, boton, prog),
-      muestra.length > 0 && tabla(['Fila', 'Resultado', 'Cédula', 'Nombres', 'Apellidos', 'Carrera', 'Nivel', 'Período', 'Observación'], muestra.slice(0, 100).map(x => [varios ? h('span', {class: 'nombre-archivo'}, `${x.archivo} · ${x.fila}`) : x.fila, h('span', {class: 'etiqueta ' + x.tipo}, T[x.tipo]), x.registro.cedula, x.registro.nombres, x.registro.apellidos, x.registro.carrera, x.registro.nivel, x.registro.periodo, [...x.errores, ...x.avisos].join('. ')])), muestra.length > 100 && h('p', {class: 'nota'}, `Se muestran 100 de ${entero(muestra.length)} filas, primero las que tienen problemas.`)].filter(Boolean));
+      muestra.length > 0 && tabla(['Fila', 'Resultado', 'Cédula', 'Nombres', 'Apellidos', 'Carrera', 'Nivel', 'Período', 'Observación'], muestra.slice(0, 100).map(x => [varios ? h('span', {class: 'nombre-archivo'}, `${x.archivo} · ${x.fila}`) : x.fila, h('span', {class: 'etiqueta ' + x.tipo}, T[x.tipo]), x.registro.documento || x.registro.cedula, x.registro.nombres, x.registro.apellidos, x.registro.carrera, x.registro.nivel, x.registro.periodo, [...x.errores, ...x.avisos].join('. ')])), muestra.length > 100 && h('p', {class: 'nota'}, `Se muestran 100 de ${entero(muestra.length)} filas, primero las que tienen problemas.`)].filter(Boolean));
   }
   vistaPrevia();
   return h('section', {class: 'panel'}, h('h2', {}, 'Importar estudiantes'), h('p', {}, 'Sube el reporte «Alumnos que culminaron malla» sin modificarlo. Solo se cargan los estudiantes de nivel 4, que son los que están en titulación. Nada se guarda hasta que confirmes.'),
