@@ -81,5 +81,10 @@ test('importación del reporte «Alumnos que culminaron malla»', () => {
   const r = validarImportacion([{'APELLIDOS Y NOMBRES': '', IDENTIFICACION: '', CARRERA: '', SEDE: '', EMAILS: '', TELEFONOS: ''},
     {'APELLIDOS Y NOMBRES': 'PAZ RUIZ ANA EVA', IDENTIFICACION: '0102030400', CARRERA: 'ADMINISTRACION', SEDE: 'QUITO', EMAILS: 'a@gmail.com  /  ap@itsjapon.edu.ec', TELEFONOS: '022032984  /  +593991234567'}], {}, {periodo: '2026-2'}).filas;
   assert.equal(r.length, 1);
-  assert.deepEqual(r[0].registro, {cedula: '0102030400', nombres: 'ANA EVA', apellidos: 'PAZ RUIZ', carrera: 'ADMINISTRACION', periodo: '2026-2', sede: 'QUITO', correoInstitucional: 'ap@itsjapon.edu.ec', correoPersonal: 'a@gmail.com', telefono: '0991234567'});
+  assert.deepEqual(r[0].registro, {cedula: '0102030400', nombres: 'ANA EVA', apellidos: 'PAZ RUIZ', carrera: 'ADMINISTRACION', periodo: '2026-2', sede: 'QUITO', correoInstitucional: 'ap@itsjapon.edu.ec', correoPersonal: 'a@gmail.com', telefono: '0991234567', nivel: '', nivelesAprobados: '', modalidadTitulacion: ''});
+});
+test('importación: nivel, niveles aprobados y modalidad del reporte', () => {
+  const f = (id, n, a, b, m = '') => ({'APELLIDOS Y NOMBRES': id && 'PAZ RUIZ ANA EVA', IDENTIFICACION: id, CARRERA: id && 'X', MODALIDAD: id && 'PRESENCIAL', 'NIVEL INSCRIPCION': n, 'NIVELES DE ESTUDIO': a, __EMPTY: b, 'MODALIDAD DE TITULACIÓN': m});
+  const r = validarImportacion([f('', '', 'I NIVEL', 'II NIVEL'), f('0102030400', '4TO NIVEL', 'SI', 'SI', 'ARTICULOS CIENTIFICOS'), f('1710034065', '1ER NIVEL', 'NO', 'NO', 'ENSAYOS O ARTICULOS ACADEMICOS')]).filas.map(x => x.registro);
+  assert.deepEqual(r.map(x => [x.nivel, x.nivelesAprobados, x.modalidadTitulacion]), [['Nivel 4', 'I, II', 'Artículo científico'], ['Nivel 1', 'Ninguno', 'Ensayo académico']]);
 });

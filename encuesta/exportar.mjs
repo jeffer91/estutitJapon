@@ -1,7 +1,7 @@
 import {ESTADOS, RECUPERACION, ASPECTOS, REQUISITOS} from './catalogo.mjs';
 import {calcular, tieneRequisitos, fechaLocal} from './indicadores.mjs';
 import {CAMPOS} from './validar-importacion.mjs';
-const ficha = e => ({'Cédula': e.cedula, 'Nombres': e.nombres, 'Apellidos': e.apellidos, 'Carrera': e.carrera, 'Período académico': e.periodo, 'Sede': e.sede});
+const ficha = e => ({'Cédula': e.cedula, 'Nombres': e.nombres, 'Apellidos': e.apellidos, 'Carrera': e.carrera, 'Período académico': e.periodo, 'Sede': e.sede, 'Nivel': e.nivel || '', 'Niveles aprobados': e.nivelesAprobados || ''});
 const contacto = e => ({'Correo institucional': e.correoInstitucional, 'Correo personal': e.correoPersonal, 'Teléfono': e.telefono});
 const respuesta = r => ({
   'Fecha de respuesta': fechaLocal(r.fecha), 'Estado de titulación': ESTADOS[r.estado], 'Modalidad': r.modalidad, 'Motivos': (r.motivos || []).join('; '), 'Otro motivo': r.otroMotivo || '',
@@ -47,6 +47,6 @@ export function plantilla(XLSX) {
   const cab = CAMPOS.map(c => c.nombre), ws = XLSX.utils.aoa_to_sheet([cab]);
   // Formato texto en las columnas de cédula y teléfono para conservar los ceros iniciales.
   for (let f = 1; f <= 2000; f++) for (const col of [0, 8]) ws[XLSX.utils.encode_cell({r: f, c: col})] = {t: 's', v: '', z: '@'};
-  ws['!ref'] = 'A1:I2001'; ws['!cols'] = cab.map(c => ({wch: Math.max(18, c.length + 2)}));
+  ws['!ref'] = XLSX.utils.encode_range({s: {r: 0, c: 0}, e: {r: 2000, c: cab.length - 1}}); ws['!cols'] = cab.map(c => ({wch: Math.max(18, c.length + 2)}));
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Estudiantes'); return wb;
 }

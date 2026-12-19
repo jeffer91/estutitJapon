@@ -2,12 +2,22 @@ import {cedulaValida} from './catalogo.mjs';
 export const CAMPOS = [
   ['cedula', 'Cédula', true, ['ci', 'identificacion', 'numero de cedula']], ['nombres', 'Nombres', true, ['nombre']], ['apellidos', 'Apellidos', true, ['apellido']],
   ['carrera', 'Carrera', true, []], ['periodo', 'Período académico', false, ['periodo']], ['sede', 'Sede', false, []],
-  ['correoInstitucional', 'Correo institucional', false, []], ['correoPersonal', 'Correo personal', false, []], ['telefono', 'Teléfono', false, ['celular', 'telefono celular']]
+  ['correoInstitucional', 'Correo institucional', false, []], ['correoPersonal', 'Correo personal', false, []], ['telefono', 'Teléfono', false, ['celular', 'telefono celular']],
+  ['nivel', 'Nivel', false, ['nivel inscripcion', 'nivel de inscripcion']], ['nivelesAprobados', 'Niveles aprobados', false, []], ['modalidadTitulacion', 'Modalidad de titulación', false, []]
 ].map(([id, nombre, obligatorio, alias]) => ({id, nombre, obligatorio, alias}));
-const LARGO = {nombres: 120, apellidos: 120, carrera: 160, periodo: 80, sede: 80, correoInstitucional: 254, correoPersonal: 254, telefono: 20};
+const LARGO = {nombres: 120, apellidos: 120, carrera: 160, periodo: 80, sede: 80, correoInstitucional: 254, correoPersonal: 254, telefono: 20, nivel: 30, nivelesAprobados: 60, modalidadTitulacion: 80};
 const norma = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const limpio = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 
+const ROMANOS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
+// Nombres del reporte institucional y los que usa el panel.
+export function modalidadDelReporte(t) {
+  const n = norma(t);
+  return !n ? '' : /complexivo/.test(n) ? 'Examen complexivo' : /integracion curricular/.test(n) ? 'Trabajo de Integración Curricular' : /proyecto/.test(n) ? 'Proyecto experimental'
+    : /ensayo/.test(n) ? 'Ensayo académico' : /articulo/.test(n) ? 'Artículo científico' : /congreso/.test(n) ? 'Participación en congresos' : '';
+}
+// «4TO NIVEL» pasa a «Nivel 4».
+export const nivelLegible = t => { const n = limpio(t).match(/^(\d{1,2})\s*(?:ER|DO|RO|TO|MO|VO|NO|°|º)?\.?(?:\s*NIVEL)?$/i); return n ? 'Nivel ' + Number(n[1]) : limpio(t); };
 // «DE LA CRUZ» o «DEL PILAR» cuentan como una sola palabra; los dos primeros grupos son los apellidos.
 export function separarNombre(t) {
   const grupos = []; let previo = '';
@@ -46,10 +56,17 @@ export function validarImportacion(filas, existentes = {}, {periodo = ''} = {}) 
   const faltan = CAMPOS.filter(c => c.obligatorio && !columna[c.id]).map(c => c.nombre);
   if (faltan.length) return {faltan, filas: []};
   const vistos = new Map(), salida = [];
+  let subniveles = null, archivoActual = null; // segunda fila de encabezados del reporte: I NIVEL, II NIVEL…
   for (const [i, f] of filas.entries()) {
     const fila = (f.__rowNum__ ?? i + 1) + 1, errores = [], avisos = [];
     const r = Object.fromEntries(CAMPOS.map(c => [c.id, columna[c.id] ? limpio(f[columna[c.id]]) : '']));
+    if (f.__archivo !== archivoActual) { archivoActual = f.__archivo; subniveles = null; }
+    const sub = Object.entries(f).map(([k, v]) => [k, norma(v).match(/^([ivx]+) nivel$/)?.[1].toUpperCase()]).filter(([, n]) => ROMANOS.includes(n));
+    if (!r.cedula && sub.length) { subniveles = sub; continue; }
     if (Object.values(r).every(v => !v)) continue;
+    if (subniveles) r.nivelesAprobados = subniveles.filter(([k]) => norma(f[k]) === 'si').map(([, n]) => n).join(', ') || 'Ninguno';
+    r.nivel = nivelLegible(r.nivel);
+    if (r.modalidadTitulacion) { const m = modalidadDelReporte(r.modalidadTitulacion); if (!m) avisos.push('Modalidad de titulación no reconocida, se omite: ' + r.modalidadTitulacion); r.modalidadTitulacion = m; }
     if (juntos) Object.assign(r, separarNombre(limpio(f[completo])));
     if (correos) { const c = separarCorreos(f[correos]); r.correoInstitucional ||= c.correoInstitucional; r.correoPersonal ||= c.correoPersonal; }
     r.telefono = elegirTelefono(r.telefono || (telefonos ? f[telefonos] : ''));

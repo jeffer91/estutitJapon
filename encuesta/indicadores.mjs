@@ -19,7 +19,7 @@ export function unir({perfiles, respuestas, seguimiento}, dia = hoy()) {
       ...p, nombre: `${p.apellidos} ${p.nombres}`.trim(), r, s, estado, estadoTexto: ESTADOS[estado] ?? 'Sin información',
       graduado: estado === GRADUADO, // La carpeta registrada como entregada deja de contar como pendiente.
       motivos: estado === GRADUADO ? [] : (r?.motivos ?? []).filter(m => !(s.carpeta && m === 'No completé mi carpeta de graduación')),
-      modalidad: s.modalidad || r?.modalidad || '', intencion: estado === GRADUADO ? '' : r?.intencion ?? '',
+      modalidad: s.modalidad || p.modalidadTitulacion || r?.modalidad || '', intencion: estado === GRADUADO ? '' : r?.intencion ?? '',
       espera: e, respuestas: cuantas[p.cedula] || 0, fechaRespuesta: fechaLocal(r?.fecha), recuperacion: s.recuperacion || 1
     };
   }).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
@@ -28,7 +28,7 @@ export function unir({perfiles, respuestas, seguimiento}, dia = hoy()) {
 export function filtrar(lista, f) {
   const igual = (v, x) => !x || v === x;
   const q = (f.texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-  return lista.filter(e => igual(e.carrera, f.carrera) && igual(e.sede, f.sede) && igual(e.periodo, f.periodo) && igual(e.modalidad, f.modalidad) && (!f.carpeta || (f.carpeta === 'si') === !!e.s.carpeta)
+  return lista.filter(e => igual(e.carrera, f.carrera) && igual(e.sede, f.sede) && igual(e.periodo, f.periodo) && igual(e.nivel, f.nivel) && igual(e.modalidad, f.modalidad) && (!f.carpeta || (f.carpeta === 'si') === !!e.s.carpeta)
     && (!f.estado || (f.estado === 'sin' ? !e.estado : e.estado === Number(f.estado)))
     && (!f.requisito || e.motivos.includes(f.requisito)) && igual(e.intencion, f.intencion)
     && (!f.recuperacion || e.recuperacion === Number(f.recuperacion))
