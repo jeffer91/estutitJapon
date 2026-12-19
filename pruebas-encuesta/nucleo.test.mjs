@@ -11,7 +11,7 @@ import * as K from '../encuesta/catalogo.mjs';
 import {clasificarCurso, esMatriz, leerMatriz, sumar} from '../encuesta/matriz.mjs';
 import {tipoArchivo, leerMatriculas, matriculasDe, leerIes, leerDocentes} from '../encuesta/archivos.mjs';
 import {leerObservacion, leerMatrizTitulacion, revisionesDe, porAgregarDe} from '../encuesta/titulacion.mjs';
-import {loQueFalta, textoPendientes, componer, consta, difiere} from '../encuesta/mensaje.mjs';
+import {loQueFalta, textoPendientes, componer, consta, difiere, textoProceso, enTexto, enHtml} from '../encuesta/mensaje.mjs';
 import {EXPEDIENTE, carreraLegible} from '../encuesta/catalogo.mjs';
 import {fusionar, cuerpo, puedeSerExtranjero} from '../encuesta/novedades.mjs';
 import {createRequire} from 'node:module';
@@ -161,6 +161,12 @@ test('correo personalizado: solo lo que consta, sin montos ni huecos', () => {
   assert.deepEqual(loQueFalta(e({horasPracticas: '240', cursos: {b1: ap}, revision: {faltan: ['practicas', 'idiomas', 'adeudar', 'ejes'], materias: false, deuda: true, nota: 'DEUDA'}})), ['Certificado de prácticas preprofesionales', 'Certificado de idiomas', 'Certificado de ejes transversales', 'Certificado de no adeudar']);
   const t = '{nombre}\nCarrera: {carrera}\n\nHola {yo} $& {otro}'; assert.equal(componer(t, {nombre: 'Ana', carrera: 'X', yo: '$1'}), 'Ana\nCarrera: X\n\nHola $1 $& {otro}'); assert.equal(componer(t, {nombre: '', carrera: '', yo: 'Z'}), 'Hola Z $& {otro}');
   assert.deepEqual(['EDUCACION INICIAL', 'TECNOLOGIA SUPERIOR EN CONTABILIDAD', 'MECÁNICA AUTOMOTRIZ'].map(carreraLegible), ['Educación Inicial', 'Tecnología Superior en Contabilidad', 'Mecánica Automotriz']);
+});
+test('correo: proceso de cada estudiante y texto destacado', () => {
+  const e = (k, m) => unir({perfiles: {a: {...P('a', 'X'), modalidadTitulacion: m || '', cursos: k ? {proyecto: {e: k, f: '2026-01-01'}} : {}}}, respuestas: {}, seguimiento: {}})[0];
+  assert.deepEqual(loQueFalta(e('curso')), ['Aprobar su titulación: Proyecto experimental (en curso)']); assert.deepEqual(loQueFalta(e('aprobado')), []);
+  assert.match(textoProceso(e('aprobado')), /es Proyecto experimental, que consta aprobado/); assert.match(textoProceso(e('', 'Ensayo académico')), /^No nos consta/); assert.match(textoProceso(null), /^Los procesos activos/);
+  assert.equal(enTexto('a **sí, é** b'), 'a SÍ, É b'); const x = enHtml('**<b>** https://x.y/z\nq'); assert.ok(x.includes('<b><u>&lt;b&gt;</u></b> <a href="https://x.y/z">') && x.includes('<br>q'));
 });
 test('encuesta de requisitos: valida, deduce y compara con los registros', () => {
   const todos = v => Object.fromEntries(Object.keys(EXPEDIENTE).map(k => [k, v])), x = {cedula: '1710034065', consentimiento: '2026-12', modalidad: 'Examen complexivo', requisitos: todos('cumplido'), observaciones: ' a ', satisfaccion: 1};

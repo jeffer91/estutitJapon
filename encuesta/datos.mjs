@@ -1,5 +1,5 @@
 // Acceso a Firestore (SDK lite). Recibe el SDK para poder probarse con el emulador.
-import {validarRespuesta, ETAPA_POR_ESTADO} from './catalogo.mjs?v=21';
+import {validarRespuesta, ETAPA_POR_ESTADO} from './catalogo.mjs?v=22';
 import * as c from './cripto.mjs';
 export const COL = {
   perfiles: 'estutit_encuesta_perfiles', respuestas: 'estutit_encuestas', seguimiento: 'estutit_seguimiento',

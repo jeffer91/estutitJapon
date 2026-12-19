@@ -1,20 +1,20 @@
-import * as K from './catalogo.mjs?v=21';
+import * as K from './catalogo.mjs?v=22';
 import {h, selector, campo, tabla, aviso, ocupado, telefonoWhatsApp, enlaceWhatsApp} from './ui.mjs';
-import {unir, filtrar, calcular, fechaLocal, REQ} from './indicadores.mjs?v=21';
-import {CURSOS, EJES, ESTADO_CURSO, leerMatriz, sumar} from './matriz.mjs?v=21';
-import {TIPOS, SITUACION, tipoArchivo, leerMatriculas, matriculasDe, leerIes, leerDocentes, igualPlano} from './archivos.mjs?v=21';
-import {DOCS, FILTRO_DOCS, leerMatrizTitulacion, porAgregarDe, revisionesDe, soloTramite} from './titulacion.mjs?v=21';
-import {loQueFalta, textoPendientes, componer, consta, difiere} from './mensaje.mjs?v=21';
-import {vistaIndicadores} from './vista-indicadores.mjs?v=21';
+import {unir, filtrar, calcular, fechaLocal, REQ} from './indicadores.mjs?v=22';
+import {CURSOS, EJES, ESTADO_CURSO, leerMatriz, sumar} from './matriz.mjs?v=22';
+import {TIPOS, SITUACION, tipoArchivo, leerMatriculas, matriculasDe, leerIes, leerDocentes, igualPlano} from './archivos.mjs?v=22';
+import {DOCS, FILTRO_DOCS, leerMatrizTitulacion, porAgregarDe, revisionesDe, soloTramite} from './titulacion.mjs?v=22';
+import {loQueFalta, textoPendientes, componer, consta, difiere, textoProceso, enTexto, enHtml} from './mensaje.mjs?v=22';
+import {vistaIndicadores} from './vista-indicadores.mjs?v=22';
 import {PERIODO_ACTUAL} from './config.js';
-import {validarImportacion, filaEncabezado, CAMPOS, NIVEL_TITULACION, NIVEL_LISTA, cuenta} from './validar-importacion.mjs?v=21';
-import {HOJAS, libro, plantilla} from './exportar.mjs?v=21';
+import {validarImportacion, filaEncabezado, CAMPOS, NIVEL_TITULACION, NIVEL_LISTA, cuenta} from './validar-importacion.mjs?v=22';
+import {HOJAS, libro, plantilla} from './exportar.mjs?v=22';
 import {generarClave, huellaDeClave, claveConFormato} from './cripto.mjs';
-import {fusionar, cuerpo, puedeSerExtranjero} from './novedades.mjs?v=21';
+import {fusionar, cuerpo, puedeSerExtranjero} from './novedades.mjs?v=22';
 import {bloqueReglas} from './reglas.mjs';
 import {leerCopia, guardarCopia, borrarCopia} from './cache.mjs';
 const vista = document.getElementById('vista'), sesion = document.getElementById('sesion');
-const firebase = () => Promise.all([import('./firebase.mjs'), import('./datos.mjs?v=21')]).then(([f, d]) => ({...f, ...d}));
+const firebase = () => Promise.all([import('./firebase.mjs'), import('./datos.mjs?v=22')]).then(([f, d]) => ({...f, ...d}));
 let api = null, clave = '', datos = null, lista = [], filtros = {}, seccion = 'indicadores', error = e => e.message, reposo;
 const REGLAS_URL = 'https://console.firebase.google.com/project/japon-49890/firestore/rules';
 const MINUTOS = 20;
@@ -363,8 +363,8 @@ function verNovedades() {
 // ---------- Correos ----------
 // Abre borradores en Outlook web; quien envía es la persona. Nada sale de aquí automáticamente.
 const LOTE_CORREO = 10, ENCUESTA_URL = new URL('./', location.href.split(/[?#]/)[0]).href;
-const correo = {grupo: 'nuevos', cual: 'correoInstitucional', modo: 'uno', asunto: 'Requisitos pendientes de titulación - Universitario Japón', horario: 'de lunes a viernes, de 8:00 a 17:00', firma: null,
-  texto: `{nombre}\nCarrera: {carrera}\n\nReciba un cordial saludo. Soy el {yo}, del {cargo}. {pendientes}\n\nEl incumplimiento de cualquier requisito impide su titulación. Los procesos activos son Artículo Científico, Proyecto Experimental y Examen Complexivo.\n\nLe solicito actualizar el estado de su expediente en este formulario:\n${ENCUESTA_URL}\n\nSi algún requisito está mal registrado, con gusto le ayudamos a validarlo. Estoy para ayudarle de forma personalizada.\n\nAtención: {horario}, al {telefono}.\nNovedades: {correo}\n\nAtentamente,\n{yo}\n{area}\nUniversitario Japón`};
+const correo = {grupo: 'nuevos', cual: 'correoInstitucional', modo: 'uno', asunto: 'IMPORTANTE: requisitos pendientes de titulación - Universitario Japón', horario: 'de lunes a viernes, de 8:00 a 17:00', firma: null,
+  texto: `{nombre}\nCarrera: {carrera}\n\nReciba un cordial saludo. Soy el {yo}, del {cargo}. {pendientes}\n\n**Muy importante: si no completa todos los requisitos y aprueba su titulación, no podrá graduarse.**\n\n{proceso}\n\nLe solicito actualizar el estado de su expediente en este formulario:\n${ENCUESTA_URL}\n\nSi algún requisito está mal registrado, con gusto le ayudamos a validarlo. Estoy para ayudarle de forma personalizada.\n\nAtención: {horario}, al {telefono}.\nNovedades: {correo}\n\nAtentamente,\n{yo}\n{area}\nUniversitario Japón`};
 // Los datos de quien firma se guardan en el expediente privado, no en el código. El enlace de acceso puede traerlos la primera vez.
 const FIRMA = {yo: 'Tu nombre', cargo: 'Área', telefono: 'Tu teléfono', correo: 'Tu correo'};
 function firma() {
@@ -377,7 +377,8 @@ const firmaCambio = () => datos.seguimiento.firma?.v !== 2 || Object.keys(FIRMA)
 async function guardarFirma() { if (!firmaCambio()) return; const x = {...firma(), v: 2}; await api.guardarFirma(x); datos.seguimiento.firma = {...x, cedula: 'firma'}; guardarCopia(clave, datos); }
 const enlaceOutlook = p => 'https://outlook.office.com/mail/deeplink/compose?' + Object.entries(p).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 const direccion = e => correo.cual === 'correoPersonal' ? e.correoPersonal || e.correoInstitucional : e.correoInstitucional || e.correoPersonal;
-const mensajePara = e => componer(correo.texto, {...firma(), horario: correo.horario, area: firma().cargo.replace(/^./, c => c.toUpperCase()), nombre: e ? propio(`${e.nombres} ${e.apellidos}`) : '', carrera: e ? K.carreraLegible(e.carrera) : '', pendientes: textoPendientes(e ? loQueFalta(e) : [])});
+const cartaPara = e => componer(correo.texto, {...firma(), horario: correo.horario, area: firma().cargo.replace(/^./, c => c.toUpperCase()), nombre: e ? propio(`${e.nombres} ${e.apellidos}`) : '', carrera: e ? K.carreraLegible(e.carrera) : '', pendientes: textoPendientes(e ? loQueFalta(e) : []), proceso: textoProceso(e)});
+const mensajePara = e => enTexto(cartaPara(e));
 function verCorreos(l) {
   if (!lista.length) return vacio();
   const hoy = K.hoy(), sinResponder = l.filter(e => !e.r && !e.graduado), grupos = {
@@ -415,7 +416,11 @@ function verCorreos(l) {
   // El enlace se calcula al pulsar para incluir los últimos cambios del mensaje.
   const uno = e => h('a', {href: enlaceDe(e), target: '_blank', rel: 'noopener', onclick: ev => { ev.currentTarget.href = enlaceDe(e); }}, 'Abrir');
   const muestra = h('div', {class: 'detalle', hidden: true});
-  const ver = e => h('button', {type: 'button', class: 'enlace', onclick: () => { muestra.hidden = false; muestra.replaceChildren(h('h3', {}, `Así lo recibirá ${propio(e.nombre)}`), h('pre', {class: 'carta'}, mensajePara(e))); muestra.scrollIntoView({block: 'nearest'}); }}, 'Ver');
+  const ver = e => h('button', {type: 'button', class: 'enlace', onclick: () => {
+    const hoja = h('div', {class: 'carta'}), copia = h('button', {type: 'button', class: 'secundario'}, 'Copiar con negrita y subrayado'), cMsg = aviso0(); hoja.innerHTML = enHtml(cartaPara(e)); // enHtml escapa todo el texto
+    copia.onclick = () => ocupado(copia, cMsg, async () => { await navigator.clipboard.write([new ClipboardItem({'text/html': new Blob([enHtml(cartaPara(e))], {type: 'text/html'}), 'text/plain': new Blob([mensajePara(e)], {type: 'text/plain'})})]); aviso(cMsg, 'Copiado. En el borrador de Outlook, selecciona todo el texto y pega.'); }, () => 'No se pudo copiar. Selecciona el texto y cópialo.');
+    muestra.hidden = false; muestra.replaceChildren(h('h3', {}, `Correo para ${propio(e.nombre)}`), hoja, cMsg, h('div', {class: 'acciones'}, copia)); muestra.scrollIntoView({block: 'nearest'});
+  }}, 'Ver');
   const datosFirma = h('div', {class: 'rejilla'}, Object.entries(FIRMA).map(([k, t]) => campo(t, h('input', {value: firma()[k], maxlength: 120, oninput: ev => { firma()[k] = ev.target.value; }}))), campo('Cuándo atiendes', h('input', {value: correo.horario, maxlength: 120, oninput: cambia('horario')})));
   const fMsg = aviso0(), fB = h('button', {type: 'button', class: 'secundario'}, 'Guardar mis datos'); fB.onclick = () => ocupado(fB, fMsg, async () => { await guardarFirma(); aviso(fMsg, 'Guardado.'); }, e => error(e));
   return [h('section', {class: 'panel'}, h('h2', {}, 'Escribir a los estudiantes'), h('ul', {class: 'resumen'}, [[grupos.nuevos.length, 'Por invitar'], [sinResponder.filter(e => e.s.invitado).length, 'Invitados sin responder'], [l.length - sinResponder.length, 'Ya respondieron']].map(([n, t]) => h('li', {}, h('b', {}, entero(n)), t))),
@@ -423,7 +428,7 @@ function verCorreos(l) {
       campo('Correo', selector({onchange: recarga('cual')}, [['correoInstitucional', 'Institucional'], ['correoPersonal', 'Personal']], null, correo.cual)),
       campo('Forma de envío', selector({onchange: recarga('modo')}, [['uno', 'Un correo por estudiante, con lo que le falta'], ['grupo', 'Un solo correo para los 10, en copia oculta']], null, correo.modo))),
     h('h3', {}, 'Quién escribe'), datosFirma, fMsg, h('div', {class: 'acciones'}, fB),
-    h('h3', {}, 'Mensaje'), campo('Asunto', asunto), campo('Texto', texto, 'Lo que está entre llaves se llena solo. {pendientes} es la lista de lo que le falta a cada estudiante; en el correo para los 10 no se incluye.')),
+    h('h3', {}, 'Mensaje'), campo('Asunto', asunto), campo('Texto', texto, 'Lo que está entre llaves se llena solo. {pendientes} es la lista de lo que le falta a cada estudiante; en el correo para los 10 no se incluye. Lo que pongas entre ** sale en mayúsculas, o en negrita y subrayado si lo copias con formato.')),
   h('section', {class: 'panel'}, h('h2', {}, lote.length ? `Siguiente grupo: ${lote.length} de ${entero(cola.length)}` : 'No hay correos pendientes'),
     lote.length ? [h('div', {class: 'acciones'}, abrirB, marcar, correo.modo === 'grupo' && copiar), msg, marcaMsg, muestra,
       tabla(['Enviar', 'Estudiante', 'Lo que le falta', 'Correo', 'Última invitación', '', ''], lote.map(e => [h('input', {type: 'checkbox', class: 'casilla', checked: true, 'aria-label': 'Incluir a ' + propio(e.nombre), onchange: ev => { if (ev.target.checked) elegidos.add(e.cedula); else elegidos.delete(e.cedula); rotulos(); }}), propio(e.nombre), h('small', {}, loQueFalta(e).join('; ') || 'Sin datos'), direccion(e), e.s.invitado || 'Nunca', ver(e), uno(e)]))]

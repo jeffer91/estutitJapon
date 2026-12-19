@@ -1,9 +1,9 @@
 // Indicadores por apartados, con menú lateral. Recibe los datos ya filtrados y cómo abrir la lista de estudiantes.
 import {h, tabla, selector} from './ui.mjs';
 import * as G from './graficos.mjs?v=14';
-import {REQ} from './indicadores.mjs?v=21';
-import {DOCS} from './titulacion.mjs?v=21';
-import {SITUACION} from './archivos.mjs?v=21';
+import {REQ} from './indicadores.mjs?v=22';
+import {DOCS} from './titulacion.mjs?v=22';
+import {SITUACION} from './archivos.mjs?v=22';
 const C = G.COLOR, entero = n => n == null ? '—' : n.toLocaleString('es-EC');
 const decimal = n => n == null ? '—' : n.toLocaleString('es-EC', {minimumFractionDigits: 1, maximumFractionDigits: 1});
 const pct = (n, t) => t ? Math.round(n / t * 100) : 0;

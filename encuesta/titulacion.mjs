@@ -1,5 +1,5 @@
 // Matriz de titulación que la coordinación lleva a mano: documentos que faltan, tutor y tema. Cálculos puros.
-import {idDocumento, normalizarDocumento} from './catalogo.mjs?v=21';
+import {idDocumento, normalizarDocumento} from './catalogo.mjs?v=22';
 const norma = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
 const limpio = t => String(t ?? '').replace(/\s+/g, ' ').trim();
 const columnas = f => { const c = {}; for (const k of Object.keys(f ?? {})) c[norma(k)] ??= k; return c; };

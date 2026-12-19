@@ -1,6 +1,7 @@
 // Correo personalizado: qué le falta a cada estudiante según lo que consta. Cálculos puros.
 // Solo se afirma lo que tiene respaldo: si no hay dato de un requisito, no se menciona.
-import {CURSOS, EJES} from './matriz.mjs?v=21';
+import {MODALIDADES_ACTIVAS} from './catalogo.mjs?v=22';
+import {CURSOS, EJES} from './matriz.mjs?v=22';
 const unir = l => l.length > 1 ? `${l.slice(0, -1).join(', ')} y ${l.at(-1)}` : l[0] ?? '';
 export function loQueFalta(e) {
   const r = e.revision ?? {}, doc = k => !e.s.carpeta && !!r.faltan?.includes(k), avanza = k => ['proceso', 'cero'].includes(e.req[k]), x = [];
@@ -12,11 +13,19 @@ export function loQueFalta(e) {
   if (avanza('ejes')) x.push(`Ejes transversales: ${unir(EJES.filter(k => !e.ejes.aprobados.includes(k)).map(k => CURSOS[k]))}`); else if (doc('ejes')) x.push('Certificado de ejes transversales');
   if (doc('adeudar')) x.push('Certificado de no adeudar');
   if (doc('libro')) x.push('Acta de donación del libro');
-  if (doc('trabajo')) x.push('Trabajo de titulación');
+  if (e.titulacion?.estado === 'curso') x.push(`Aprobar su titulación: ${e.titulacion.nombre} (en curso)`); else if (doc('trabajo')) x.push('Trabajo de titulación');
   if (r.sinDocumentos && !e.s.carpeta) x.push('Documentos de la carpeta de graduación');
   return x;
 }
 export const textoPendientes = l => l.length ? `Según nuestros registros, tiene pendiente:\n${l.map(t => '- ' + t).join('\n')}` : 'Necesitamos confirmar qué requisitos tiene cumplidos y cuáles le faltan.';
+export function textoProceso(e) {
+  const m = MODALIDADES_ACTIVAS.includes(e?.modalidad) && e.modalidad;
+  return m ? `Su proceso de titulación registrado es ${m}${e.titulacion?.nombre === m && e.titulacion.estado === 'aprobado' ? ', que consta aprobado' : ''}.` : `${e ? 'No nos consta su proceso de titulación. ' : ''}Los procesos activos son Artículo Científico, Proyecto Experimental y Examen Complexivo.`;
+}
+// Lo que va entre ** se destaca: en mayúsculas si es texto simple; en negrita y subrayado si se copia con formato.
+export const enTexto = t => t.replace(/\*\*(.+?)\*\*/gs, (m, x) => x.toUpperCase());
+const escapar = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export const enHtml = t => `<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">${escapar(t).replace(/\*\*(.+?)\*\*/gs, '<b><u>$1</u></b>').replace(/https:\/\/[^\s<]+/g, '<a href="$&">$&</a>').replace(/\n/g, '<br>')}</div>`;
 // datos: {nombre, pendientes, yo, cargo, telefono, correo, horario}. Un dato vacío se quita sin dejar huecos.
 export function componer(plantilla, datos) {
   // El correo para varios no lleva nombre ni carrera: se quita la línea entera.

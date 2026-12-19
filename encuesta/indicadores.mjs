@@ -1,9 +1,9 @@
 // Cálculos puros sobre los datos del expediente.
-import {ESTADOS, INTENCIONES, SIN_MODALIDAD, GRADUADO, REQUISITOS, MOTIVOS, MODALIDADES, SIN_INTERES, ASPECTOS, RECUPERACION, EXPEDIENTE, DECLARA, espera, hoy} from './catalogo.mjs?v=21';
-import {CURSOS, EJES, NIVELES_INGLES, TITULACION, situacionIngles, situacionEjes, modalidadCursada} from './matriz.mjs?v=21';
-import {difiere} from './mensaje.mjs?v=21';
-import {SITUACION, situacionMatricula} from './archivos.mjs?v=21';
-import {cumpleDocumento, resumenDocs} from './titulacion.mjs?v=21';
+import {ESTADOS, INTENCIONES, SIN_MODALIDAD, GRADUADO, REQUISITOS, MOTIVOS, MODALIDADES, SIN_INTERES, ASPECTOS, RECUPERACION, EXPEDIENTE, DECLARA, espera, hoy} from './catalogo.mjs?v=22';
+import {CURSOS, EJES, NIVELES_INGLES, TITULACION, situacionIngles, situacionEjes, modalidadCursada} from './matriz.mjs?v=22';
+import {difiere} from './mensaje.mjs?v=22';
+import {SITUACION, situacionMatricula} from './archivos.mjs?v=22';
+import {cumpleDocumento, resumenDocs} from './titulacion.mjs?v=22';
 export const fechaLocal = ms => ms ? new Date(ms).toLocaleDateString('en-CA', {timeZone: 'America/Guayaquil'}) : '';
 
 export const METAS = {practicas: 240, vinculacion: 96}; // horas exigidas por la malla

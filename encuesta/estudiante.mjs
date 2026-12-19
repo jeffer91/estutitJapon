@@ -1,9 +1,9 @@
-import * as K from './catalogo.mjs?v=21';
+import * as K from './catalogo.mjs?v=22';
 import {WHATSAPP_TITULACION, VERSION_CONSENTIMIENTO} from './config.js';
 import {h, selector, campo, aviso, ocupado, enlaceWhatsApp} from './ui.mjs';
 const vista = document.getElementById('vista'), wa = document.getElementById('whatsapp');
 // El SDK se carga aparte para que el formulario aparezca aunque la red sea lenta.
-const servicio = () => Promise.all([import('./firebase.mjs'), import('./datos.mjs?v=21')]).then(([f, d]) => ({api: d.estudiante(f.fs, f.db), mensajeError: d.mensajeError}));
+const servicio = () => Promise.all([import('./firebase.mjs'), import('./datos.mjs?v=22')]).then(([f, d]) => ({api: d.estudiante(f.fs, f.db), mensajeError: d.mensajeError}));
 servicio().catch(() => {});
 let perfil = null, mensajeError = () => 'No hay conexión con Firebase. Revise su internet e inténtelo otra vez.';
 async function api() { const x = await servicio(); mensajeError = x.mensajeError; return x.api; }
@@ -42,7 +42,7 @@ function encuesta() {
   const msg = h('p', {hidden: true, role: 'alert'}), boton = h('button', {}, 'Enviar');
   const fila = ([k, q], i) => h('fieldset', {class: 'requisito'}, h('legend', {}, `${i + 1}. ${q.nombre}`), h('div', {}, K.opcionesDe(k).map(d => h('label', {class: d}, h('input', {type: 'radio', name: 'req_' + k, value: d}), h('span', {}, K.DECLARA[d])))));
   const form = h('form', {class: 'panel', novalidate: true}, h('h2', {}, 'Estado de su expediente'), ficha(perfil), h('button', {type: 'button', class: 'enlace', onclick: identificar}, 'No soy yo, cambiar cédula'),
-    h('p', {class: 'aviso'}, 'Indique cómo está cada requisito. Todos son necesarios: si falta uno, no podrá titularse.'), Object.entries(K.EXPEDIENTE).map(fila),
+    h('p', {class: 'aviso'}, 'Indique cómo está cada requisito. ', h('b', {}, h('u', {}, 'Muy importante: si no completa todos los requisitos y aprueba su titulación, no podrá graduarse.'))), Object.entries(K.EXPEDIENTE).map(fila),
     campo('Proceso de titulación', selector({name: 'modalidad'}, [...K.MODALIDADES_ACTIVAS, K.SIN_MODALIDAD].map(m => [m, m]))),
     campo('¿Tiene alguna novedad o un dato mal registrado? (opcional)', h('textarea', {name: 'observaciones', maxlength: 1500, rows: 3}), 'Con gusto lo revisamos y validamos con usted.'), msg, boton);
   const leer = () => { const d = new FormData(form); return {cedula: perfil.cedula, consentimiento: VERSION_CONSENTIMIENTO, requisitos: Object.fromEntries(Object.keys(K.EXPEDIENTE).map(k => [k, d.get('req_' + k) ?? ''])), modalidad: d.get('modalidad') || '', observaciones: d.get('observaciones') || ''}; };

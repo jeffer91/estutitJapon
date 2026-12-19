@@ -1,9 +1,9 @@
-import {ESTADOS, RECUPERACION, ASPECTOS, REQUISITOS, EXPEDIENTE, DECLARA} from './catalogo.mjs?v=21';
-import {calcular, fechaLocal, REQ} from './indicadores.mjs?v=21';
-import {DOCS} from './titulacion.mjs?v=21';
-import {SITUACION} from './archivos.mjs?v=21';
-import {CURSOS, ESTADO_CURSO} from './matriz.mjs?v=21';
-import {CAMPOS} from './validar-importacion.mjs?v=21';
+import {ESTADOS, RECUPERACION, ASPECTOS, REQUISITOS, EXPEDIENTE, DECLARA} from './catalogo.mjs?v=22';
+import {calcular, fechaLocal, REQ} from './indicadores.mjs?v=22';
+import {DOCS} from './titulacion.mjs?v=22';
+import {SITUACION} from './archivos.mjs?v=22';
+import {CURSOS, ESTADO_CURSO} from './matriz.mjs?v=22';
+import {CAMPOS} from './validar-importacion.mjs?v=22';
 const siNo = x => !x ? '' : x.completa ? 'Sí' : 'No';
 const ficha = e => ({'Cédula': e.documento, 'Documento extranjero': e.extranjero ? 'Sí' : '', 'Nombres': e.nombres, 'Apellidos': e.apellidos, 'Carrera': e.carrera, 'Período académico': e.periodo, 'Sede': e.sede, 'Nivel': e.nivel || '', 'Niveles aprobados': e.nivelesAprobados || '', 'Documentos que faltan': (e.revision?.faltan ?? []).map(k => DOCS[k]).join(', '), 'Observación de la matriz manual': e.revision?.nota || '', 'Tutor': e.revision?.tutor || '', 'Tema': e.revision?.tema || '', 'Matrícula': SITUACION[e.situacion], 'Sección': e.matricula?.seccion || '', 'Coordinación': e.matricula?.coordinacion || '', 'Saldo pendiente': !e.matricula ? '' : e.matricula.saldo ? 'Sí' : 'No', 'Horas de prácticas': e.horasPracticas ?? '', 'Prácticas completas': siNo(e.practicas), 'Horas de vinculación': e.horasVinculacion ?? '', 'Vinculación completa': siNo(e.vinculacion), 'Inglés aprobado': e.ingles.nivel, 'Ejes transversales aprobados': e.ejes.aprobados.map(k => CURSOS[k]).join(', '), 'Curso de titulación': e.titulacion ? `${e.titulacion.nombre}: ${ESTADO_CURSO[e.titulacion.estado]}` : ''});
 const contacto = e => ({'Correo institucional': e.correoInstitucional, 'Correo personal': e.correoPersonal, 'Teléfono': e.telefono});

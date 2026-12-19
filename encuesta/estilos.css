@@ -54,7 +54,7 @@ pre{background:#f6f5fa;border:1px solid var(--linea);border-radius:8px;padding:1
 .f-linea{display:block;white-space:normal}
 .apartado th{white-space:normal;vertical-align:bottom}.apartado .celda{min-width:74px}
 
-.carta{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;max-width:70ch}
+.carta{border:1px solid #ddd8e6;border-radius:10px;padding:1rem;background:#fff;overflow-wrap:anywhere;font:inherit;max-width:70ch}
 
 .requisito{border:1px solid #ddd8e6;border-radius:10px;padding:.75rem 1rem;margin:0}
 .requisito legend{font-weight:600;float:left;width:100%;padding:0;margin-bottom:.6rem}
