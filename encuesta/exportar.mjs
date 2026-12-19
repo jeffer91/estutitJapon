@@ -1,7 +1,8 @@
 import {ESTADOS, RECUPERACION, ASPECTOS, REQUISITOS} from './catalogo.mjs';
 import {calcular, tieneRequisitos, fechaLocal} from './indicadores.mjs';
 import {CAMPOS} from './validar-importacion.mjs';
-const ficha = e => ({'Cédula': e.cedula, 'Nombres': e.nombres, 'Apellidos': e.apellidos, 'Carrera': e.carrera, 'Período académico': e.periodo, 'Sede': e.sede, 'Nivel': e.nivel || '', 'Niveles aprobados': e.nivelesAprobados || ''});
+const siNo = x => !x ? '' : x.completa ? 'Sí' : 'No';
+const ficha = e => ({'Cédula': e.cedula, 'Nombres': e.nombres, 'Apellidos': e.apellidos, 'Carrera': e.carrera, 'Período académico': e.periodo, 'Sede': e.sede, 'Nivel': e.nivel || '', 'Niveles aprobados': e.nivelesAprobados || '', 'Horas de prácticas': e.horasPracticas ?? '', 'Prácticas completas': siNo(e.practicas), 'Horas de vinculación': e.horasVinculacion ?? '', 'Vinculación completa': siNo(e.vinculacion)});
 const contacto = e => ({'Correo institucional': e.correoInstitucional, 'Correo personal': e.correoPersonal, 'Teléfono': e.telefono});
 const respuesta = r => ({
   'Fecha de respuesta': fechaLocal(r.fecha), 'Estado de titulación': ESTADOS[r.estado], 'Modalidad': r.modalidad, 'Motivos': (r.motivos || []).join('; '), 'Otro motivo': r.otroMotivo || '',

@@ -39,3 +39,4 @@ pre{background:#f6f5fa;border:1px solid var(--linea);border-radius:8px;padding:1
 .casilla{width:20px;height:20px;margin:0;accent-color:var(--morado)}td a{color:var(--morado);font-weight:600}
 .f-titulacion{background:#faf7ff;border:1px solid var(--linea);border-radius:10px;padding:16px;align-items:center}
 .f-niveles{display:flex;gap:5px;flex-wrap:wrap}.f-niveles>span{min-width:30px;padding:2px 7px;text-align:center;border:1px solid #8f879f;border-radius:6px;color:var(--suave);font-weight:400;font-size:.85rem}.f-niveles>.si{background:var(--morado);border-color:var(--morado);color:#fff;font-weight:700}
+.cumple{color:#1d6b3f;font-weight:700;white-space:nowrap}.f-horas{display:grid;gap:5px}.f-horas.completa>span:first-child{color:#1d6b3f}.f-pista{height:8px;border-radius:4px;background:var(--linea);overflow:hidden}.f-pista i{display:block;height:100%;background:var(--dorado)}.completa .f-pista i{background:#1d6b3f}.f-horas small{font-weight:400}

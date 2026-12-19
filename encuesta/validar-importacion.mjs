@@ -3,9 +3,10 @@ export const CAMPOS = [
   ['cedula', 'Cédula', true, ['ci', 'identificacion', 'numero de cedula']], ['nombres', 'Nombres', true, ['nombre']], ['apellidos', 'Apellidos', true, ['apellido']],
   ['carrera', 'Carrera', true, []], ['periodo', 'Período académico', false, ['periodo']], ['sede', 'Sede', false, []],
   ['correoInstitucional', 'Correo institucional', false, []], ['correoPersonal', 'Correo personal', false, []], ['telefono', 'Teléfono', false, ['celular', 'telefono celular']],
-  ['nivel', 'Nivel', false, ['nivel inscripcion', 'nivel de inscripcion']], ['nivelesAprobados', 'Niveles aprobados', false, []], ['modalidadTitulacion', 'Modalidad de titulación', false, []]
+  ['nivel', 'Nivel', false, ['nivel inscripcion', 'nivel de inscripcion']], ['nivelesAprobados', 'Niveles aprobados', false, []], ['modalidadTitulacion', 'Modalidad de titulación', false, []],
+  ['horasPracticas', 'Horas de prácticas', false, ['horas pasantias', 'horas practicas']], ['horasVinculacion', 'Horas de vinculación', false, ['horas vinculacion']]
 ].map(([id, nombre, obligatorio, alias]) => ({id, nombre, obligatorio, alias}));
-const LARGO = {nombres: 120, apellidos: 120, carrera: 160, periodo: 80, sede: 80, correoInstitucional: 254, correoPersonal: 254, telefono: 20, nivel: 30, nivelesAprobados: 60, modalidadTitulacion: 80};
+const LARGO = {nombres: 120, apellidos: 120, carrera: 160, periodo: 80, sede: 80, correoInstitucional: 254, correoPersonal: 254, telefono: 20, nivel: 30, nivelesAprobados: 60, modalidadTitulacion: 80, horasPracticas: 8, horasVinculacion: 8};
 const norma = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const limpio = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 
@@ -68,6 +69,10 @@ export function validarImportacion(filas, existentes = {}, {periodo = ''} = {}) 
     if (Object.values(r).every(v => !v)) continue;
     if (subniveles) r.nivelesAprobados = subniveles.filter(([k]) => norma(f[k]) === 'si').map(([, n]) => n).join(', ') || 'Ninguno';
     r.nivel = nivelLegible(r.nivel);
+    for (const k of ['horasPracticas', 'horasVinculacion']) if (r[k]) {
+      const n = Number(r[k].replace(',', '.'));
+      if (n >= 0 && n < 10000) r[k] = String(n); else { avisos.push('Horas no válidas, se omiten: ' + r[k]); r[k] = ''; }
+    }
     if (r.modalidadTitulacion) { const m = modalidadDelReporte(r.modalidadTitulacion); if (!m) avisos.push('Modalidad de titulación no reconocida, se omite: ' + r.modalidadTitulacion); r.modalidadTitulacion = m; }
     if (juntos) Object.assign(r, separarNombre(limpio(f[completo])));
     if (correos) { const c = separarCorreos(f[correos]); r.correoInstitucional ||= c.correoInstitucional; r.correoPersonal ||= c.correoPersonal; }

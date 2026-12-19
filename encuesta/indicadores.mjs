@@ -2,6 +2,9 @@
 import {ESTADOS, GRADUADO, REQUISITOS, MOTIVOS, MODALIDADES, SIN_INTERES, ASPECTOS, RECUPERACION, espera, hoy} from './catalogo.mjs';
 export const fechaLocal = ms => ms ? new Date(ms).toLocaleDateString('en-CA', {timeZone: 'America/Guayaquil'}) : '';
 
+export const METAS = {practicas: 240, vinculacion: 96}; // horas exigidas por la malla
+const avanceHoras = (v, meta) => v === '' || v == null ? null : {horas: Number(v), meta, completa: Number(v) >= meta};
+
 // Une ficha, última respuesta y seguimiento. Para el estado prevalece lo más reciente entre encuesta y administración.
 export function unir({perfiles, respuestas, seguimiento}, dia = hoy()) {
   const ultima = {}, cuantas = {};
@@ -12,13 +15,15 @@ export function unir({perfiles, respuestas, seguimiento}, dia = hoy()) {
   return Object.values(perfiles).map(p => {
     const r = ultima[p.cedula] ?? null, s = seguimiento[p.cedula] ?? {recuperacion: 1, hitos: {}};
     const manda = s.estadoTitulacion && (!r || s.estadoFecha > r.fecha);
+    const practicas = avanceHoras(p.horasPracticas, METAS.practicas), vinculacion = avanceHoras(p.horasVinculacion, METAS.vinculacion);
+    // Lo que ya consta como cumplido deja de contar como pendiente, aunque el estudiante lo haya marcado.
+    const cumplidos = [s.carpeta && 'No completé mi carpeta de graduación', practicas?.completa && 'Prácticas preprofesionales', vinculacion?.completa && 'Vinculación con la sociedad'];
     const estado = manda ? s.estadoTitulacion : r?.estado ?? null;
     // Si administración cambió el estado, las fechas de la respuesta anterior ya no miden la espera actual.
     const e = r && estado === r.estado ? espera(r, dia) : null;
     return {
       ...p, nombre: `${p.apellidos} ${p.nombres}`.trim(), r, s, estado, estadoTexto: ESTADOS[estado] ?? 'Sin información',
-      graduado: estado === GRADUADO, // La carpeta registrada como entregada deja de contar como pendiente.
-      motivos: estado === GRADUADO ? [] : (r?.motivos ?? []).filter(m => !(s.carpeta && m === 'No completé mi carpeta de graduación')),
+      graduado: estado === GRADUADO, motivos: estado === GRADUADO ? [] : (r?.motivos ?? []).filter(m => !cumplidos.includes(m)), practicas, vinculacion,
       modalidad: s.modalidad || p.modalidadTitulacion || r?.modalidad || '', intencion: estado === GRADUADO ? '' : r?.intencion ?? '',
       espera: e, respuestas: cuantas[p.cedula] || 0, fechaRespuesta: fechaLocal(r?.fecha), recuperacion: s.recuperacion || 1
     };
@@ -29,6 +34,7 @@ export function filtrar(lista, f) {
   const igual = (v, x) => !x || v === x;
   const q = (f.texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   return lista.filter(e => igual(e.carrera, f.carrera) && igual(e.sede, f.sede) && igual(e.periodo, f.periodo) && igual(e.nivel, f.nivel) && igual(e.modalidad, f.modalidad) && (!f.carpeta || (f.carpeta === 'si') === !!e.s.carpeta)
+    && ['practicas', 'vinculacion'].every(k => !f[k] || (f[k] === 'si') === !!e[k]?.completa)
     && (!f.estado || (f.estado === 'sin' ? !e.estado : e.estado === Number(f.estado)))
     && (!f.requisito || e.motivos.includes(f.requisito)) && igual(e.intencion, f.intencion)
     && (!f.recuperacion || e.recuperacion === Number(f.recuperacion))

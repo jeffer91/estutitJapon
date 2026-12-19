@@ -64,6 +64,16 @@ test('tipo de titulación y carpeta registrados por administración', () => {
   assert.deepEqual(filtrar(l, {carpeta: 'si'}).map(e => e.cedula), ['b']); assert.deepEqual(filtrar(l, {carpeta: 'no'}).map(e => e.cedula), ['d']);
   assert.equal(new Map(calcular(l).modalidades).get('Artículo científico'), 1);
 });
+test('prácticas de 240 h y vinculación de 96 h', () => {
+  const f = (id, p, v) => ({Cédula: id, Nombres: 'A', Apellidos: 'B', Carrera: 'X', 'VINCULACIÓN HORAS MALLA': '96', 'HORAS  VINCULACIÓN': v, 'HORAS PASANTIAS MALLA': '240', 'HORAS PASANTIAS': p});
+  const r = validarImportacion([f('0102030400', '240', '90'), f('0102030401', '0', '96'), f('0102030402', '', 'x')]).filas.map(x => x.registro);
+  assert.deepEqual(r.map(x => [x.horasPracticas, x.horasVinculacion]), [['240', '90'], ['0', '96'], ['', '']]);
+  const l = unir({perfiles: Object.fromEntries(r.map(x => [x.cedula, x])), respuestas: {1: {cedula: '0102030400', estado: 1, fecha: 1, motivos: ['Prácticas preprofesionales', 'Vinculación con la sociedad']}}, seguimiento: {}});
+  const e = c => l.find(x => x.cedula === c);
+  assert.deepEqual(e('0102030400').motivos, ['Vinculación con la sociedad']); assert.ok(e('0102030400').practicas.completa && !e('0102030400').vinculacion.completa);
+  assert.ok(e('0102030401').vinculacion.completa && !e('0102030401').practicas.completa); assert.equal(e('0102030402').practicas, null);
+  assert.deepEqual(filtrar(l, {practicas: 'si'}).map(x => x.cedula), ['0102030400']); assert.equal(filtrar(l, {vinculacion: 'no'}).length, 2);
+});
 test('exportación: todas las hojas y ceros iniciales', () => {
   const d = D;
   const wb = XLSX.read(XLSX.write(libro(XLSX, Object.keys(HOJAS), {lista: unir(d), respuestas: d.respuestas, historial: []}), {type: 'buffer', bookType: 'xlsx'}));
@@ -81,7 +91,7 @@ test('importación del reporte «Alumnos que culminaron malla»', () => {
   const r = validarImportacion([{'APELLIDOS Y NOMBRES': '', IDENTIFICACION: '', CARRERA: '', SEDE: '', EMAILS: '', TELEFONOS: ''},
     {'APELLIDOS Y NOMBRES': 'PAZ RUIZ ANA EVA', IDENTIFICACION: '0102030400', CARRERA: 'ADMINISTRACION', SEDE: 'QUITO', EMAILS: 'a@gmail.com  /  ap@itsjapon.edu.ec', TELEFONOS: '022032984  /  +593991234567'}], {}, {periodo: '2026-2'}).filas;
   assert.equal(r.length, 1);
-  assert.deepEqual(r[0].registro, {cedula: '0102030400', nombres: 'ANA EVA', apellidos: 'PAZ RUIZ', carrera: 'ADMINISTRACION', periodo: '2026-2', sede: 'QUITO', correoInstitucional: 'ap@itsjapon.edu.ec', correoPersonal: 'a@gmail.com', telefono: '0991234567', nivel: '', nivelesAprobados: '', modalidadTitulacion: ''});
+  assert.deepEqual(r[0].registro, {cedula: '0102030400', nombres: 'ANA EVA', apellidos: 'PAZ RUIZ', carrera: 'ADMINISTRACION', periodo: '2026-2', sede: 'QUITO', correoInstitucional: 'ap@itsjapon.edu.ec', correoPersonal: 'a@gmail.com', telefono: '0991234567', nivel: '', nivelesAprobados: '', modalidadTitulacion: '', horasPracticas: '', horasVinculacion: ''});
 });
 test('importación: nivel, niveles aprobados y modalidad del reporte', () => {
   const f = (id, n, a, b, m = '') => ({'APELLIDOS Y NOMBRES': id && 'PAZ RUIZ ANA EVA', IDENTIFICACION: id, CARRERA: id && 'X', MODALIDAD: id && 'PRESENCIAL', 'NIVEL INSCRIPCION': n, 'NIVELES DE ESTUDIO': a, __EMPTY: b, 'MODALIDAD DE TITULACIÓN': m});
