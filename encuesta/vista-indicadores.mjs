@@ -1,0 +1,59 @@
+// Indicadores por apartados, con menú lateral. Recibe los datos ya filtrados y cómo abrir la lista de estudiantes.
+import {h, tabla, selector} from './ui.mjs';
+import * as G from './graficos.mjs?v=14';
+import {REQ} from './indicadores.mjs?v=14';
+const C = G.COLOR, entero = n => n == null ? '—' : n.toLocaleString('es-EC');
+const decimal = n => n == null ? '—' : n.toLocaleString('es-EC', {minimumFractionDigits: 1, maximumFractionDigits: 1});
+const pct = (n, t) => t ? Math.round(n / t * 100) : 0;
+const FASES = {completo: C.principal, proceso: C.proceso, cero: C.neutro, sin: C.sinDato};
+const NOMBRES = {niveles: ['Aprobados', 'En proceso', 'Ninguno', 'Sin dato'], practicas: ['Completas', 'En proceso', 'Sin horas', 'Sin dato'], vinculacion: ['Completa', 'En proceso', 'Sin horas', 'Sin dato'], carpeta: ['Entregada', '', 'Pendiente', '']};
+export const APARTADOS = [
+  ['General', {resumen: 'Resumen', carrera: 'Por carrera', requisito: 'Por requisito'}],
+  ['Requisitos', {practicas: 'Prácticas (240 h)', vinculacion: 'Vinculación (96 h)', carpeta: 'Carpeta y niveles'}],
+  ['Titulación', {modalidades: 'Modalidades', proceso: 'Proceso y tiempos'}],
+  ['Encuesta', {encuesta: 'Respuestas', satisfaccion: 'Satisfacción'}]
+];
+
+export function vistaIndicadores({k, apartado, cambiar, abrir}) {
+  const T = k.total, est = ['', 'Estudiantes'];
+  // Con un filtro, la cifra abre la lista de esos estudiantes.
+  const kpi = (t, v, nota, filtro) => { const cont = [h('span', {}, t), h('b', {}, typeof v === 'number' ? entero(v) : v), h('small', {}, nota || '')];
+    return filtro && v ? h('button', {type: 'button', class: 'kpi abre', title: 'Ver estos estudiantes', onclick: () => abrir(filtro)}, cont, h('small', {class: 'ver'}, 'Ver lista')) : h('div', {class: 'kpi'}, cont); };
+  const kpis = (...x) => h('div', {class: 'kpis cuatro'}, x), graficos = (...x) => h('div', {class: 'graficos'}, x.filter(Boolean));
+  const fases = r => Object.keys(FASES).map((f, i) => [f, NOMBRES[r][i], k.req[r][f], FASES[f]]).filter(x => x[1] && (x[0] !== 'sin' || x[2]));
+  const porCarrera = r => { const f = fases(r); return G.tarjeta(`${REQ[r]} por carrera`, 'Cada barra es el 100 % de la carrera. A la derecha, cuántos cumplen.',
+    G.apiladas(k.porCarrera.map(c => ({nombre: c.carrera, total: c.total, partes: f.map(([id, n, , color]) => [n, c[r][id], color]), rotulo: `${entero(c[r].completo)} de ${entero(c.total)}`}))), ['Carrera', ...f.map(x => x[1]), 'Total'], k.porCarrera.map(c => [c.carrera, ...f.map(([id]) => c[r][id]), c.total]), true); };
+  const tarjetaFases = r => { const f = fases(r); return kpis(...f.map(([id, n, v]) => kpi(n, v, `${pct(v, T)} % del total`, {[r]: id}))); };
+
+  const contenido = {
+    resumen: () => [kpis(kpi('Estudiantes en titulación', T, 'de nivel 4'), kpi('Listos para titularse', k.listos, `${pct(k.listos, T)} % del total`, {listo: 'si'}), kpi('Con algo pendiente', k.conPendientes, `${pct(k.conPendientes, T)} % del total`, {listo: 'no'}), kpi('Encuestas respondidas', k.respondidas, `${pct(k.respondidas, T)} % del total`, {respondio: 'si'})),
+      h('p', {class: 'nota'}, 'Listo para titularse: niveles I a IV aprobados, 240 h de prácticas, 96 h de vinculación y carpeta entregada.'),
+      graficos(G.tarjeta('Cuántos cumplen cada requisito', `Sobre ${entero(T)} estudiantes`, G.barrasH(Object.keys(REQ).map(r => [REQ[r], k.req[r].completo, `${pct(k.req[r].completo, T)} %`]), {max: T || 1}), ['Requisito', 'Cumplen', 'No cumplen'], T ? Object.keys(REQ).map(r => [REQ[r], k.req[r].completo, T - k.req[r].completo]) : []),
+        G.tarjeta('Estudiantes por carrera', '', G.barrasH(k.carreras), ['Carrera', est[1]], k.carreras))],
+    carrera: () => [h('section', {class: 'tarjeta'}, h('h3', {}, 'Avance por carrera'), h('p', {class: 'nota'}, 'Estudiantes que cumplen cada requisito. Pulsa una cifra para ver a quienes les falta.'),
+      T ? tabla(['Carrera', 'Estudiantes', ...Object.values(REQ), 'Listos'], k.porCarrera.map(c => [h('b', {}, c.carrera), h('button', {type: 'button', class: 'enlace', onclick: () => abrir({carrera: c.carrera})}, entero(c.total)),
+        ...Object.keys(REQ).map(r => h('button', {type: 'button', class: 'celda', title: `Ver a los ${c.total - c[r].completo} que no cumplen`, disabled: c.total === c[r].completo, onclick: () => abrir({carrera: c.carrera, [r]: 'no'})}, h('span', {}, h('b', {}, entero(c[r].completo)), ` · ${pct(c[r].completo, c.total)} %`), h('span', {class: 'f-pista', 'aria-hidden': 'true'}, h('i', {style: `width:${pct(c[r].completo, c.total)}%;background:${C.principal}`})))),
+        c.listos ? h('button', {type: 'button', class: 'enlace', onclick: () => abrir({carrera: c.carrera, listo: 'si'})}, entero(c.listos)) : '0'])) : h('p', {class: 'vacio'}, 'Sin datos todavía'))],
+    requisito: () => [kpis(...Object.keys(REQ).map(r => kpi(`No cumplen: ${REQ[r]}`, T - k.req[r].completo, `${pct(T - k.req[r].completo, T)} % del total`, {[r]: 'no'}))),
+      graficos(G.tarjeta('Cuántos requisitos cumplen', 'De los 4 requisitos', G.barrasH(k.cumplidos.map((n, i) => [i === 4 ? 'Los 4' : i === 0 ? 'Ninguno' : `${i} de 4`, n])), ['Requisitos', est[1]], T ? k.cumplidos.map((n, i) => [i, n]) : []),
+        G.tarjeta('Les falta solo uno', 'Los más cercanos a titularse', G.barrasH(k.faltaSolo.map(([r, n]) => [REQ[r], n])), ['Requisito que falta', est[1]], k.faltaSolo.some(x => x[1]) ? k.faltaSolo.map(([r, n]) => [REQ[r], n ? h('button', {type: 'button', class: 'enlace', onclick: () => abrir({falta: r})}, `${n} · ver lista`) : 0]) : []))],
+    practicas: () => [tarjetaFases('practicas'), porCarrera('practicas')],
+    vinculacion: () => [tarjetaFases('vinculacion'), porCarrera('vinculacion')],
+    carpeta: () => [h('h3', {}, 'Carpeta de graduación'), tarjetaFases('carpeta'), porCarrera('carpeta'), h('h3', {}, 'Niveles I a IV'), tarjetaFases('niveles'), porCarrera('niveles')],
+    modalidades: () => [kpis(kpi('Con modalidad', T - k.sinModalidad, `${pct(T - k.sinModalidad, T)} % del total`, {modalidad: 'con'}), kpi('Sin modalidad', k.sinModalidad, `${pct(k.sinModalidad, T)} % del total`, {modalidad: 'sin'})),
+      graficos(G.tarjeta('Tipos de titulación', '', G.barrasH(k.modalidades), ['Modalidad', est[1]], k.modalidades.some(x => x[1]) ? k.modalidades.map(([m, n]) => [m, n ? h('button', {type: 'button', class: 'enlace', onclick: () => abrir({modalidad: m})}, `${n} · ver lista`) : 0]) : [], true))],
+    proceso: () => [kpis(kpi('En espera de defensa', k.esperaDefensa, 'según su estado', {estado: '4'}), kpi('En espera de incorporación', k.esperaIncorporacion, 'según su estado', {estado: '6'}), kpi('Graduados', k.graduados, `${pct(k.graduados, T)} % del total`, {estado: '9'}), kpi('Sin información de estado', k.sinInformacion, 'no responden ni se registró', {estado: 'sin'})),
+      graficos(G.tarjeta('Estado de titulación', '', G.barrasH(k.estados), ['Estado', est[1]], k.estados), G.tarjeta('Días de espera por proceso', 'Promedio de días', G.barrasH(k.esperas.map(([a, b, n]) => [a, b, `${n} ${n === 1 ? 'estudiante' : 'estudiantes'}`]), {unidad: 'días'}), ['Proceso', 'Días', 'Estudiantes'], k.esperas),
+        G.tarjeta('Etapas de seguimiento', '', G.barrasH(k.etapas), ['Etapa', est[1]], T ? k.etapas : [], true),
+        G.tarjeta('Evolución', 'Acumulado mensual. Contactados: alcanzaron la etapa 3 o una posterior.', G.lineas(k.evolucion, [{nombre: 'Contactados', clave: 'contactados', color: C.principal}, {nombre: 'Graduados', clave: 'graduados', color: C.dorado}]), ['Mes', 'Contactados', 'Graduados'], k.evolucion.some(p => p.contactados) ? k.evolucion.map(p => [p.mes, p.contactados, p.graduados]) : [], true))],
+    encuesta: () => [kpis(kpi('Invitados por correo', k.invitados, `${pct(k.invitados, T)} % del total`, {invitado: 'si'}), kpi('Respondieron', k.respondidas, `${pct(k.respondidas, T)} % del total`, {respondio: 'si'}), kpi('Faltan por responder', T - k.respondidas, `${pct(T - k.respondidas, T)} % del total`, {respondio: 'no'}), kpi('Interesados en culminar', k.interesados, 'no graduados')),
+      graficos(G.tarjeta('Por qué no se han graduado', 'Un estudiante puede señalar varios motivos.', G.barrasH(k.motivos), ['Motivo', est[1]], k.motivos), G.tarjeta('Cuándo desean culminar', '', G.barrasH(k.intenciones), ['Intención', est[1]], k.intenciones))],
+    satisfaccion: () => [kpis(kpi('Satisfacción promedio', decimal(k.satisfaccion), 'sobre 5'), kpi('Índice NPS', k.nps == null ? '—' : String(k.nps), 'de −100 a 100'), kpi('Evaluaciones', k.evaluaciones, 'incorporados y graduados')),
+      graficos(G.tarjeta('Satisfacción general', '1: muy insatisfecho · 5: muy satisfecho', G.columnas(k.niveles), ['Nivel', 'Respuestas'], k.evaluaciones ? k.niveles : []), G.tarjeta('Satisfacción por aspecto', 'Promedio sobre 5', G.barrasH(k.aspectos, {max: 5, formato: decimal, unidad: 'sobre 5'}), ['Aspecto', 'Promedio'], k.evaluaciones ? k.aspectos.map(([a, b]) => [a, decimal(b)]) : []),
+        G.tarjeta('Recomendación (NPS)', 'Promotores: 9-10 · Pasivos: 7-8 · Detractores: 0-6', G.apilada([['Promotores', k.grupos.promotores, C.principal], ['Pasivos', k.grupos.pasivos, C.neutro], ['Detractores', k.grupos.detractores, C.dorado]]), ['Grupo', 'Respuestas'], k.nps == null ? [] : [['Promotores', k.grupos.promotores], ['Pasivos', k.grupos.pasivos], ['Detractores', k.grupos.detractores]], true))]
+  };
+  const titulo = APARTADOS.map(x => x[1][apartado]).find(Boolean);
+  const lateral = h('div', {class: 'lateral', role: 'navigation', 'aria-label': 'Apartados de indicadores'}, APARTADOS.map(([g, x]) => h('div', {}, h('span', {}, g), Object.entries(x).map(([id, t]) => h('button', {type: 'button', 'aria-current': id === apartado && 'page', onclick: () => cambiar(id)}, t)))));
+  const movil = h('label', {class: 'campo lateral-movil'}, h('span', {}, 'Apartado'), selector({onchange: ev => cambiar(ev.target.value)}, APARTADOS.flatMap(x => Object.entries(x[1])), null, apartado));
+  return h('div', {class: 'con-lateral'}, lateral, h('div', {class: 'apartado'}, movil, h('h2', {}, titulo), contenido[apartado]()));
+}

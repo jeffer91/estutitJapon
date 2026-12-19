@@ -102,6 +102,14 @@ test('documentos extranjeros', () => {
   const l = unir({perfiles: {[b[1].registro.cedula]: b[1].registro}, respuestas: {}, seguimiento: {}}); assert.equal(l[0].documento, '5289496'); assert.equal(filtrar(l, {texto: '5289496'}).length, 1);
   assert.ok(validarRespuesta({...VACIO, cedula: b[1].registro.cedula, estado: 1, motivos: ['Biblioteca'], intencion: 'En 30 días'}).respuesta);
 });
+test('listos para titularse, por requisito y por carrera', () => {
+  const p = (c, car, n, h, v) => ({...P(c, car), nivelesAprobados: n, horasPracticas: h, horasVinculacion: v}), T = 'I, II, III, IV';
+  const l = unir({perfiles: {a: p('a', 'X', T, '240', '96'), b: p('b', 'X', T, '250', '0'), c: p('c', 'Y', 'I, III', '100', '160'), d: P('d', 'Y')}, respuestas: {}, seguimiento: {a: {carpeta: '2026-12-01'}, b: {carpeta: '2026-12-01'}}}), k = calcular(l);
+  assert.equal(k.listos, 1); assert.deepEqual(k.cumplidos, [1, 1, 0, 1, 1]); assert.deepEqual(k.faltaSolo, [['niveles', 0], ['practicas', 0], ['vinculacion', 1], ['carpeta', 0]]);
+  assert.deepEqual(k.req.practicas, {completo: 2, proceso: 1, cero: 0, sin: 1}); assert.deepEqual(k.req.niveles, {completo: 2, proceso: 1, cero: 0, sin: 1});
+  const x = k.porCarrera.find(c => c.carrera === 'X'); assert.deepEqual([x.total, x.listos, x.vinculacion.completo, x.vinculacion.cero], [2, 1, 1, 1]);
+  const f = q => filtrar(l, q).map(e => e.cedula).join(''); assert.deepEqual([f({listo: 'si'}), f({falta: 'vinculacion'}), f({practicas: 'proceso'}), f({vinculacion: 'no'}), f({modalidad: 'sin'}), f({respondio: 'si'})], ['a', 'b', 'c', 'bd', 'abcd', '']);
+});
 test('exportación: todas las hojas y ceros iniciales', () => {
   const d = D;
   const wb = XLSX.read(XLSX.write(libro(XLSX, Object.keys(HOJAS), {lista: unir(d), respuestas: d.respuestas, historial: []}), {type: 'buffer', bookType: 'xlsx'}));

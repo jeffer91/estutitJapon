@@ -1,6 +1,6 @@
 // Gráficos SVG propios, sin bibliotecas externas. Cada uno incluye su tabla de datos.
 import {h, s, tabla} from './ui.mjs';
-export const COLOR = {principal: '#7a44b8', dorado: '#a87a0a', neutro: '#b9b3c4'};
+export const COLOR = {principal: '#7a44b8', dorado: '#a87a0a', neutro: '#b9b3c4', proceso: '#c98f14', sinDato: '#e3deeb'};
 const globo = h('div', {class: 'globo', role: 'tooltip', hidden: true});
 const conGlobo = (nodo, texto) => {
   const ver = e => { if (!globo.isConnected) document.body.append(globo); globo.textContent = texto; globo.hidden = false; const c = nodo.getBoundingClientRect(); const x = e.clientX ?? c.left + c.width / 2, y = e.clientY ?? c.top; globo.style.left = Math.max(8, Math.min(x + 12, innerWidth - globo.offsetWidth - 8)) + 'px'; globo.style.top = Math.max(8, y - globo.offsetHeight - 10) + 'px'; };
@@ -44,6 +44,12 @@ export function apilada(partes) {
   const total = partes.reduce((a, p) => a + p[1], 0);
   return h('div', {}, h('div', {class: 'apilada'}, partes.filter(p => p[1]).map(([n, v, c]) => conGlobo(h('span', {style: `flex:${v};background:${c}`}), `${n}: ${v} (${Math.round(v / total * 100)} %)`))),
     h('ul', {class: 'leyenda'}, partes.map(([n, v, c]) => h('li', {}, h('i', {style: `background:${c}`}), `${n} `, h('b', {}, v)))));
+}
+// Una barra al 100 % por fila. filas: [{nombre, total, partes: [[nombre, valor, color]], rotulo}]
+export function apiladas(filas) {
+  if (!filas.length) return h('div');
+  return h('div', {}, leyenda(filas[0].partes.map(([n, , c]) => [n, c])), h('div', {class: 'barras'}, filas.map(f => h('div', {class: 'barra ancha-fila'}, h('span', {class: 'b-nombre'}, f.nombre),
+    h('span', {class: 'b-cien'}, f.partes.filter(p => p[1]).map(([n, v, c]) => conGlobo(h('span', {style: `flex:${v};background:${c}`}), `${f.nombre} · ${n}: ${v} de ${f.total} (${Math.round(v / f.total * 100)} %)`))), h('b', {}, f.rotulo)))));
 }
 export function lineas(puntos, series) {
   const W = 720, H = 240, x0 = 40, x1 = 700, y0 = 200, y1 = 20;

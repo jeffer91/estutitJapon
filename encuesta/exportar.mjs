@@ -1,5 +1,5 @@
 import {ESTADOS, RECUPERACION, ASPECTOS, REQUISITOS} from './catalogo.mjs';
-import {calcular, tieneRequisitos, fechaLocal} from './indicadores.mjs';
+import {calcular, fechaLocal, REQ} from './indicadores.mjs?v=14';
 import {CAMPOS} from './validar-importacion.mjs';
 const siNo = x => !x ? '' : x.completa ? 'Sí' : 'No';
 const ficha = e => ({'Cédula': e.documento, 'Documento extranjero': e.extranjero ? 'Sí' : '', 'Nombres': e.nombres, 'Apellidos': e.apellidos, 'Carrera': e.carrera, 'Período académico': e.periodo, 'Sede': e.sede, 'Nivel': e.nivel || '', 'Niveles aprobados': e.nivelesAprobados || '', 'Horas de prácticas': e.horasPracticas ?? '', 'Prácticas completas': siNo(e.practicas), 'Horas de vinculación': e.horasVinculacion ?? '', 'Vinculación completa': siNo(e.vinculacion)});
@@ -19,13 +19,13 @@ export const HOJAS = {
   base: ['Base de estudiantes', ({lista}) => lista.map(e => ({...ficha(e), ...contacto(e)}))],
   respuestas: ['Respuestas completas', ({lista, respuestas}) => { const por = new Map(lista.map(e => [e.cedula, e])); return Object.values(respuestas).filter(r => por.has(r.cedula)).sort((a, b) => b.fecha - a.fecha).map(r => ({...ficha(por.get(r.cedula)), ...respuesta(r)})); }],
   pendientes: ['Estudiantes pendientes', ({lista}) => lista.filter(e => !e.graduado).map(e => ({...ficha(e), ...contacto(e), ...actual(e), 'Modalidad': e.modalidad, 'Intención de culminar': e.intencion, ...gestion(e)}))],
-  requisitos: ['Requisitos pendientes', ({lista}) => lista.filter(tieneRequisitos).map(e => ({...ficha(e), 'Estado actual': e.estadoTexto, ...Object.fromEntries(REQUISITOS.map(q => [q, e.motivos.includes(q) ? 'Pendiente' : '']))}))],
+  requisitos: ['Requisitos pendientes', ({lista}) => lista.filter(e => !e.graduado && !e.listo).map(e => ({...ficha(e), 'Estado actual': e.estadoTexto, ...Object.fromEntries(Object.entries(REQ).map(([r, n]) => [n, {completo: 'Cumple', proceso: 'En proceso', cero: 'Pendiente', sin: 'Sin dato'}[e.req[r]]])), ...Object.fromEntries(REQUISITOS.map(q => [q, e.motivos.includes(q) ? 'Pendiente' : '']))}))],
   seguimiento: ['Seguimiento', ({lista}) => lista.map(e => ({...ficha(e), ...actual(e), 'Modalidad': e.modalidad, ...gestion(e)}))],
   historial: ['Historial de gestiones', ({lista, historial}) => { const por = new Map(lista.map(e => [e.cedula, e])); return historial.filter(x => por.has(x.cedula)).map(x => ({'Fecha': new Date(x.fecha).toLocaleString('es-EC', {timeZone: 'America/Guayaquil'}), 'Cédula': por.get(x.cedula).documento, 'Estudiante': por.get(x.cedula).nombre, 'Tipo': x.tipo, 'Detalle': x.detalle, 'Responsable': x.responsable})); }],
   indicadores: ['Indicadores', ({lista}) => {
     const k = calcular(lista), f = (g, n, v) => ({'Grupo': g, 'Indicador': n, 'Valor': v});
     return [f('General', 'Total de estudiantes', k.total), f('General', 'Encuestas respondidas', k.respondidas), f('General', 'Estudiantes graduados', k.graduados), f('General', 'Estudiantes no graduados', k.noGraduados), f('General', 'Sin información', k.sinInformacion),
-      f('General', 'Requisitos pendientes', k.requisitos), f('General', 'En espera de defensa', k.esperaDefensa), f('General', 'En espera de incorporación', k.esperaIncorporacion), f('General', 'Interesados en culminar', k.interesados),
+      f('General', 'Listos para titularse', k.listos), f('General', 'Con algún requisito pendiente', k.conPendientes), ...Object.entries(REQ).map(([r, n]) => f('Requisitos cumplidos', n, k.req[r].completo)), ...k.porCarrera.flatMap(c => Object.entries(REQ).map(([r, n]) => f('Cumplen por carrera: ' + c.carrera, n, c[r].completo))), f('General', 'En espera de defensa', k.esperaDefensa), f('General', 'En espera de incorporación', k.esperaIncorporacion), f('General', 'Interesados en culminar', k.interesados),
       f('General', 'Satisfacción promedio (1-5)', r1(k.satisfaccion)), f('General', 'Índice NPS', k.nps ?? 'Sin datos'), ...Object.entries(k.grupos).map(([n, v]) => f('NPS', n, v)),
       ...k.carreras.map(([n, v]) => f('Carrera', n, v)), ...k.modalidades.map(([n, v]) => f('Modalidad', n, v)), ...k.motivos.map(([n, v]) => f('Motivo de no graduación', n, v)),
       ...k.aspectos.map(([n, v]) => f('Satisfacción por aspecto', n, r1(v))), ...k.esperas.map(([n, v]) => f('Días de espera (promedio)', n, v)), ...k.etapas.map(([n, v]) => f('Etapa de recuperación', n, v))];

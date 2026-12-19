@@ -1,10 +1,10 @@
 import * as K from './catalogo.mjs?v=13';
 import {h, selector, campo, tabla, aviso, ocupado, telefonoWhatsApp, enlaceWhatsApp} from './ui.mjs';
-import {unir, filtrar, calcular, fechaLocal} from './indicadores.mjs?v=13';
-import * as G from './graficos.mjs';
+import {unir, filtrar, calcular, fechaLocal, REQ} from './indicadores.mjs?v=14';
+import {vistaIndicadores} from './vista-indicadores.mjs?v=14';
 import {PERIODO_ACTUAL} from './config.js';
 import {validarImportacion, filaEncabezado, CAMPOS, NIVEL_TITULACION} from './validar-importacion.mjs?v=13';
-import {HOJAS, libro, plantilla} from './exportar.mjs?v=13';
+import {HOJAS, libro, plantilla} from './exportar.mjs?v=14';
 import {generarClave, huellaDeClave, claveConFormato} from './cripto.mjs';
 import {fusionar, cuerpo, puedeSerExtranjero} from './novedades.mjs?v=13';
 import {bloqueReglas} from './reglas.mjs';
@@ -147,35 +147,23 @@ function barraFiltros() {
   const sel = (k, t, pares) => campo(t, selector({onchange: e => pon(k, e.target.value)}, pares, 'Todos', filtros[k]));
   const inp = (k, t, a) => campo(t, h('input', {...a, value: filtros[k] || '', oninput: e => pon(k, e.target.value)}));
   const propio = x => [x, x];
-  const extra = ['periodo', 'sede', 'nivel', 'modalidad', 'carpeta', 'practicas', 'vinculacion', 'requisito', 'intencion', 'recuperacion', 'desde', 'hasta', 'dias', 'contacto'].some(k => filtros[k]);
+  const extra = ['periodo', 'sede', 'nivel', 'modalidad', 'carpeta', 'practicas', 'vinculacion', 'niveles', 'listo', 'falta', 'respondio', 'invitado', 'requisito', 'intencion', 'recuperacion', 'desde', 'hasta', 'dias', 'contacto'].some(k => filtros[k]);
+  const fase = [['completo', 'Cumple'], ['no', 'No cumple'], ['proceso', 'En proceso'], ['cero', 'Sin horas o niveles'], ['sin', 'Sin dato']];
   contar();
   return h('section', {class: 'panel filtros', 'aria-label': 'Filtros'}, h('div', {class: 'rejilla'},
     inp('texto', 'Buscar', {type: 'search', placeholder: 'Nombre, cédula o pasaporte'}), sel('carrera', 'Carrera', unicos('carrera')), sel('estado', 'Estado de titulación', [['sin', 'Sin información'], ...Object.entries(K.ESTADOS)])),
-  h('details', {open: extra}, h('summary', {}, 'Más filtros'), h('div', {class: 'rejilla'}, sel('periodo', 'Período académico', unicos('periodo')), sel('sede', 'Sede', unicos('sede')), sel('nivel', 'Nivel', unicos('nivel')), sel('modalidad', 'Modalidad', K.MODALIDADES.map(propio)), sel('carpeta', 'Carpeta', [['si', 'Entregada'], ['no', 'Pendiente']]), sel('practicas', 'Prácticas (240 h)', [['si', 'Completas'], ['no', 'Incompletas']]), sel('vinculacion', 'Vinculación (96 h)', [['si', 'Completa'], ['no', 'Incompleta']]), sel('requisito', 'Requisito pendiente', K.REQUISITOS.map(propio)),
+  h('details', {open: extra}, h('summary', {}, 'Más filtros'), h('div', {class: 'rejilla'}, sel('periodo', 'Período académico', unicos('periodo')), sel('sede', 'Sede', unicos('sede')), sel('nivel', 'Nivel', unicos('nivel')), sel('listo', 'Listo para titularse', [['si', 'Sí'], ['no', 'No, le falta algo']]), sel('falta', 'Le falta solo', Object.entries(REQ)), sel('niveles', 'Niveles I a IV', fase), sel('practicas', 'Prácticas (240 h)', fase), sel('vinculacion', 'Vinculación (96 h)', fase), sel('carpeta', 'Carpeta', [['completo', 'Entregada'], ['no', 'Pendiente'], ...(filtros.carpeta === 'cero' ? [['cero', 'Pendiente']] : [])]),
+    sel('modalidad', 'Modalidad', [['con', 'Con modalidad'], ['sin', 'Sin modalidad'], ...K.MODALIDADES.map(propio)]), sel('respondio', 'Encuesta', [['si', 'Respondió'], ['no', 'No ha respondido']]), sel('invitado', 'Invitación', [['si', 'Invitado por correo']]), sel('requisito', 'Requisito pendiente', K.REQUISITOS.map(propio)),
     sel('intencion', 'Intención de culminar', K.INTENCIONES.map(propio)), sel('recuperacion', 'Etapa de recuperación', Object.entries(K.RECUPERACION)), inp('desde', 'Respondió desde', {type: 'date'}), inp('hasta', 'Respondió hasta', {type: 'date'}), inp('dias', 'Días de espera, mínimo', {type: 'number', min: 0}),
     h('label', {class: 'marca'}, h('input', {type: 'checkbox', checked: !!filtros.contacto, onchange: e => pon('contacto', e.target.checked ? K.hoy() : '')}), h('span', {}, 'Contacto programado para hoy o vencido')))),
   h('div', {class: 'acciones'}, cuenta, h('button', {class: 'enlace', onclick: () => { filtros = {}; pagina = 0; mostrar(); }}, 'Quitar filtros')));
 }
 
+let apartado = 'resumen';
 function verIndicadores(l) {
   if (!lista.length) return vacio();
-  const k = calcular(l), C = G.COLOR, pct = n => k.total ? `${Math.round(n / k.total * 100)} % del total` : '';
-  const kpi = (t, v, n) => h('div', {class: 'kpi'}, h('span', {}, t), h('b', {}, v), h('small', {}, n || ''));
-  const est = ['', 'Estudiantes'];
-  return [h('div', {class: 'kpis'}, kpi('Total de estudiantes', entero(k.total)), kpi('Encuestas respondidas', entero(k.respondidas), pct(k.respondidas)), kpi('Estudiantes graduados', entero(k.graduados), pct(k.graduados)), kpi('Estudiantes no graduados', entero(k.noGraduados), `${entero(k.sinInformacion)} sin información`),
-    kpi('Requisitos pendientes', entero(k.requisitos), 'estudiantes'), kpi('En espera de defensa', entero(k.esperaDefensa)), kpi('En espera de incorporación', entero(k.esperaIncorporacion)), kpi('Interesados en culminar', entero(k.interesados), 'no graduados'),
-    kpi('Satisfacción promedio', decimal(k.satisfaccion), `sobre 5 · ${entero(k.evaluaciones)} evaluaciones`), kpi('Índice NPS', k.nps == null ? '—' : String(k.nps), 'de −100 a 100')),
-  h('div', {class: 'graficos'},
-    G.tarjeta('Graduados y no graduados', '', G.circular([['Graduados', k.graduados, C.principal], ['No graduados', k.noGraduados, C.dorado], ['Sin información', k.sinInformacion, C.neutro]], [entero(k.total), 'estudiantes']), ['Situación', est[1]], k.total ? [['Graduados', k.graduados], ['No graduados', k.noGraduados], ['Sin información', k.sinInformacion]] : []),
-    G.tarjeta('Estudiantes por carrera', '', G.barrasH(k.carreras), ['Carrera', est[1]], k.carreras),
-    G.tarjeta('Motivos de no graduación', 'Un estudiante puede señalar varios.', G.barrasH(k.motivos), ['Motivo', est[1]], k.motivos),
-    G.tarjeta('Modalidades de titulación', '', G.barrasH(k.modalidades), ['Modalidad', est[1]], k.modalidades.some(x => x[1]) ? k.modalidades : []),
-    G.tarjeta('Nivel de satisfacción general', '1: muy insatisfecho · 5: muy satisfecho', G.columnas(k.niveles), ['Nivel', 'Respuestas'], k.evaluaciones ? k.niveles : []),
-    G.tarjeta('Satisfacción por aspecto', 'Promedio sobre 5', G.barrasH(k.aspectos, {max: 5, formato: decimal, unidad: 'sobre 5'}), ['Aspecto', 'Promedio'], k.evaluaciones ? k.aspectos.map(([a, b]) => [a, decimal(b)]) : []),
-    G.tarjeta('Recomendación (NPS)', 'Promotores: 9-10 · Pasivos: 7-8 · Detractores: 0-6', G.apilada([['Promotores', k.grupos.promotores, C.principal], ['Pasivos', k.grupos.pasivos, C.neutro], ['Detractores', k.grupos.detractores, C.dorado]]), ['Grupo', 'Respuestas'], k.nps == null ? [] : [['Promotores', k.grupos.promotores], ['Pasivos', k.grupos.pasivos], ['Detractores', k.grupos.detractores]]),
-    G.tarjeta('Días de espera por proceso', 'Promedio de días', G.barrasH(k.esperas.map(([a, b, n]) => [a, b, `${n} ${n === 1 ? 'estudiante' : 'estudiantes'}`]), {unidad: 'días'}), ['Proceso', 'Días', 'Estudiantes'], k.esperas),
-    G.tarjeta('Etapas de recuperación', '', G.barrasH(k.etapas), ['Etapa', est[1]], k.total ? k.etapas : [], true),
-    G.tarjeta('Evolución de la recuperación', 'Acumulado mensual. Contactados: alcanzaron la etapa 3 o una posterior.', G.lineas(k.evolucion, [{nombre: 'Contactados', clave: 'contactados', color: C.principal}, {nombre: 'Graduados', clave: 'graduados', color: C.dorado}]), ['Mes', 'Contactados', 'Graduados'], k.evolucion.some(p => p.contactados) ? k.evolucion.map(p => [p.mes, p.contactados, p.graduados]) : [], true))];
+  return vistaIndicadores({k: calcular(l), apartado, cambiar: id => { apartado = id; contenido(); document.querySelector('.lateral [aria-current]')?.focus({preventScroll: true}); },
+    abrir: f => { filtros = {...filtros, ...f}; pagina = 0; seccion = 'estudiantes'; mostrar(); scrollTo(0, 0); }});
 }
 
 let pagina = 0; const POR_PAGINA = 50;
