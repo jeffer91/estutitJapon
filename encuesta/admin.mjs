@@ -3,7 +3,7 @@ import {h, selector, campo, tabla, aviso, ocupado, telefonoWhatsApp, enlaceWhats
 import {unir, filtrar, calcular, fechaLocal} from './indicadores.mjs?v=8';
 import * as G from './graficos.mjs';
 import {PERIODO_ACTUAL} from './config.js';
-import {validarImportacion, filaEncabezado, CAMPOS} from './validar-importacion.mjs?v=8';
+import {validarImportacion, filaEncabezado, CAMPOS} from './validar-importacion.mjs?v=9';
 import {HOJAS, libro, plantilla} from './exportar.mjs?v=8';
 import {generarClave, huellaDeClave, claveConFormato} from './cripto.mjs';
 import {bloqueReglas} from './reglas.mjs';
@@ -326,23 +326,34 @@ function verImportar() {
     const v = validarImportacion(filas, datos.perfiles, {periodo: periodo.value});
     if (v.faltan.length) throw new Error('Faltan columnas obligatorias: ' + v.faltan.join(', ') + '. Descarga la plantilla para ver el formato.');
     if (!v.filas.length) throw new Error('El archivo no tiene filas con datos.');
-    const n = t => v.filas.filter(x => x.tipo === t).length, T = {nuevo: 'Nuevo', actualiza: 'Actualiza', igual: 'Sin cambios', duplicado: 'Duplicado', error: 'Error'};
+    const n = t => v.filas.filter(x => x.tipo === t).length, T = {nuevo: 'Nuevo', actualiza: 'Actualiza', igual: 'Sin cambios', duplicado: 'Duplicado', omitido: 'Otro nivel, no se carga', error: 'Error'};
     const act = h('input', {type: 'checkbox', checked: true}), boton = h('button', {}), prog = h('progress', {hidden: true});
+    // Quienes ya estaban en el panel y, según este archivo, no son del nivel de titulación.
+    const sobran = [...new Set(v.filas.filter(x => x.tipo === 'omitido' && datos.perfiles[x.registro.cedula]).map(x => x.registro.cedula))], quitar = h('input', {type: 'checkbox', checked: true});
+    const salen = () => quitar.checked ? sobran : [];
     const elegidos = () => v.filas.filter(x => x.tipo === 'nuevo' || (x.tipo === 'actualiza' && act.checked)).map(x => x.registro);
-    const rotulo = () => { const k = elegidos().length; boton.textContent = k ? `Guardar ${entero(k)} estudiantes` : 'No hay nada que guardar'; boton.disabled = !k; };
-    act.onchange = rotulo; rotulo();
+    const rotulo = () => { const k = elegidos().length, s = salen().length; boton.textContent = k && s ? `Guardar ${entero(k)} y quitar ${entero(s)}` : k ? `Guardar ${entero(k)} estudiantes` : s ? `Quitar ${entero(s)} estudiantes` : 'No hay nada que guardar'; boton.disabled = !k && !s; };
+    act.onchange = quitar.onchange = rotulo; rotulo();
     boton.onclick = () => ocupado(boton, msg, async () => {
-      const x = elegidos(); let hechos = 0; prog.hidden = false; prog.max = x.length; prog.value = 0; archivo.disabled = true;
-      try { await api.importar(x, k => { hechos = k; prog.value = k; contarReposo(); }); } catch (e) { throw new Error(`${error(e)} Se guardaron ${hechos} de ${x.length}. Vuelve a cargar el mismo archivo para continuar.`); } finally { prog.hidden = true; archivo.disabled = false; await traer().catch(() => {}); }
-      mostrar(); aviso(document.getElementById('general'), `${entero(x.length)} estudiantes guardados en Firebase.`);
+      const x = elegidos(), fuera = salen(); let hechos = 0, quitados = 0;
+      if (fuera.length) {
+        const usados = fuera.filter(c => datos.seguimiento[c] || Object.values(datos.respuestas).some(r => r.cedula === c)).length;
+        if (!confirm(`Se quitarán definitivamente ${fuera.length} estudiantes de otros niveles.${usados ? ` ${usados} ya tienen respuestas o seguimiento, que también se borrarán.` : ''} No se puede deshacer. ¿Continuar?`)) return;
+      }
+      prog.hidden = false; prog.max = x.length + fuera.length; prog.value = 0; archivo.disabled = true;
+      try {
+        await api.importar(x, k => { hechos = k; prog.value = k; contarReposo(); });
+        for (const c of fuera) { await api.eliminar(c, datos); prog.value = x.length + ++quitados; contarReposo(); }
+      } catch (e) { throw new Error(`${error(e)} Se guardaron ${hechos} de ${x.length}${fuera.length ? ` y se quitaron ${quitados} de ${fuera.length}` : ''}. Vuelve a cargar el mismo archivo para continuar.`); } finally { prog.hidden = true; archivo.disabled = false; await traer().catch(() => {}); }
+      mostrar(); aviso(document.getElementById('general'), [x.length && `${entero(x.length)} estudiantes guardados en Firebase.`, fuera.length && `${entero(fuera.length)} de otros niveles quitados.`].filter(Boolean).join(' '));
     });
-    const orden = {error: 0, duplicado: 1, actualiza: 2, nuevo: 3, igual: 4}, muestra = [...v.filas].sort((a, b) => orden[a.tipo] - orden[b.tipo]);
-    res.replaceChildren(h('h3', {}, 'Vista previa'), h('ul', {class: 'resumen'}, Object.entries(T).map(([k, t]) => h('li', {class: k}, h('b', {}, entero(n(k))), t))),
-      h('p', {}, 'Por carrera: ' + [...v.filas.filter(x => x.registro.carrera).reduce((m, x) => m.set(x.registro.carrera, (m.get(x.registro.carrera) || 0) + 1), new Map())].map(([c, k]) => `${c} (${entero(k)})`).join(', ')), elegidos().length > 9000 && h('p', {class: 'aviso'}, 'Firebase gratuito admite 20 000 escrituras diarias y cada estudiante usa unas dos. Si se alcanza el límite, carga el mismo archivo al día siguiente para continuar.'),
-      n('actualiza') > 0 && h('label', {class: 'marca'}, act, h('span', {}, 'Actualizar los estudiantes que ya existen')), h('div', {class: 'acciones'}, boton, prog),
-      tabla(['Fila', 'Resultado', 'Cédula', 'Nombres', 'Apellidos', 'Carrera', 'Nivel', 'Período', 'Observación'], muestra.slice(0, 100).map(x => [varios ? `${x.archivo} · ${x.fila}` : x.fila, h('span', {class: 'etiqueta ' + x.tipo}, T[x.tipo]), x.registro.cedula, x.registro.nombres, x.registro.apellidos, x.registro.carrera, x.registro.nivel, x.registro.periodo, [...x.errores, ...x.avisos].join('. ')])), muestra.length > 100 && h('p', {class: 'nota'}, `Se muestran 100 de ${entero(muestra.length)} filas, primero las que tienen problemas.`));
+    const orden = {error: 0, duplicado: 1, actualiza: 2, nuevo: 3, igual: 4, omitido: 5}, muestra = [...v.filas].sort((a, b) => orden[a.tipo] - orden[b.tipo]);
+    res.replaceChildren(...[h('h3', {}, 'Vista previa'), h('ul', {class: 'resumen'}, Object.entries(T).map(([k, t]) => h('li', {class: k}, h('b', {}, entero(n(k))), t))),
+      h('p', {}, 'Por carrera: ' + [...v.filas.filter(x => x.registro.carrera && x.tipo !== 'omitido').reduce((m, x) => m.set(x.registro.carrera, (m.get(x.registro.carrera) || 0) + 1), new Map())].map(([c, k]) => `${c} (${entero(k)})`).join(', ')), elegidos().length > 9000 && h('p', {class: 'aviso'}, 'Firebase gratuito admite 20 000 escrituras diarias y cada estudiante usa unas dos. Si se alcanza el límite, carga el mismo archivo al día siguiente para continuar.'),
+      n('actualiza') > 0 && h('label', {class: 'marca'}, act, h('span', {}, 'Actualizar los estudiantes que ya existen')), sobran.length > 0 && h('label', {class: 'marca'}, quitar, h('span', {}, `Quitar del panel a ${entero(sobran.length)} estudiantes que no son de nivel 4`)), h('div', {class: 'acciones'}, boton, prog),
+      tabla(['Fila', 'Resultado', 'Cédula', 'Nombres', 'Apellidos', 'Carrera', 'Nivel', 'Período', 'Observación'], muestra.slice(0, 100).map(x => [varios ? `${x.archivo} · ${x.fila}` : x.fila, h('span', {class: 'etiqueta ' + x.tipo}, T[x.tipo]), x.registro.cedula, x.registro.nombres, x.registro.apellidos, x.registro.carrera, x.registro.nivel, x.registro.periodo, [...x.errores, ...x.avisos].join('. ')])), muestra.length > 100 && h('p', {class: 'nota'}, `Se muestran 100 de ${entero(muestra.length)} filas, primero las que tienen problemas.`)].filter(Boolean));
   }, e => error(e));
-  return h('section', {class: 'panel'}, h('h2', {}, 'Importar estudiantes'), h('p', {}, 'Obligatorios: ' + CAMPOS.filter(c => c.obligatorio).map(c => c.nombre).join(', ') + '. También se acepta el reporte «Alumnos que culminaron malla» sin modificarlo. Puedes elegir varios archivos, por ejemplo uno por carrera. Nada se guarda hasta que confirmes.'),
+  return h('section', {class: 'panel'}, h('h2', {}, 'Importar estudiantes'), h('p', {}, 'Obligatorios: ' + CAMPOS.filter(c => c.obligatorio).map(c => c.nombre).join(', ') + '. También se acepta el reporte «Alumnos que culminaron malla» sin modificarlo: solo se cargan los estudiantes de nivel 4, que son los que están en titulación. Puedes elegir varios archivos, por ejemplo uno por carrera. Nada se guarda hasta que confirmes.'),
     h('div', {class: 'acciones'}, h('button', {class: 'secundario', onclick: () => XLSX.writeFile(plantilla(XLSX), 'plantilla-estudiantes.xlsx')}, 'Descargar plantilla Excel'), h('a', {class: 'boton secundario', href: 'plantilla-estudiantes.csv', download: true}, 'Plantilla CSV')), campo('Período académico', periodo, 'Se aplica a los estudiantes cuyo archivo no trae período.'), campo('Archivos Excel (.xlsx) o CSV', archivo), msg, res);
 }
 

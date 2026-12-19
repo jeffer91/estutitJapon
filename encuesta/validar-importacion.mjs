@@ -9,6 +9,8 @@ const LARGO = {nombres: 120, apellidos: 120, carrera: 160, periodo: 80, sede: 80
 const norma = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const limpio = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 
+// Solo los estudiantes de este nivel están en titulación. Las filas sin nivel se aceptan.
+export const NIVEL_TITULACION = 'Nivel 4';
 const ROMANOS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 // Nombres del reporte institucional y los que usa el panel.
 export function modalidadDelReporte(t) {
@@ -79,7 +81,8 @@ export function validarImportacion(filas, existentes = {}, {periodo = ''} = {}) 
     for (const [k, n] of Object.entries(LARGO)) if (r[k].length > n) errores.push(CAMPOS.find(c => c.id === k).nombre + ' demasiado largo');
     for (const k of ['correoInstitucional', 'correoPersonal']) if (r[k] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r[k])) { avisos.push('Correo no válido, se omite: ' + r[k]); r[k] = ''; }
     let tipo = 'nuevo';
-    if (errores.length) tipo = 'error';
+    if (r.nivel && r.nivel !== NIVEL_TITULACION) { tipo = 'omitido'; errores.length = avisos.length = 0; avisos.push(`No está en titulación (${r.nivel})`); }
+    else if (errores.length) tipo = 'error';
     else if (vistos.has(r.cedula)) { tipo = 'duplicado'; errores.push('Cédula repetida; se usa la fila ' + vistos.get(r.cedula)); }
     else {
       vistos.set(r.cedula, fila);

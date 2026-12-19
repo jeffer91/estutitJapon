@@ -87,4 +87,6 @@ test('importación: nivel, niveles aprobados y modalidad del reporte', () => {
   const f = (id, n, a, b, m = '') => ({'APELLIDOS Y NOMBRES': id && 'PAZ RUIZ ANA EVA', IDENTIFICACION: id, CARRERA: id && 'X', MODALIDAD: id && 'PRESENCIAL', 'NIVEL INSCRIPCION': n, 'NIVELES DE ESTUDIO': a, __EMPTY: b, 'MODALIDAD DE TITULACIÓN': m});
   const r = validarImportacion([f('', '', 'I NIVEL', 'II NIVEL'), f('0102030400', '4TO NIVEL', 'SI', 'SI', 'ARTICULOS CIENTIFICOS'), f('1710034065', '1ER NIVEL', 'NO', 'NO', 'ENSAYOS O ARTICULOS ACADEMICOS')]).filas.map(x => x.registro);
   assert.deepEqual(r.map(x => [x.nivel, x.nivelesAprobados, x.modalidadTitulacion]), [['Nivel 4', 'I, II', 'Artículo científico'], ['Nivel 1', 'Ninguno', 'Ensayo académico']]);
+  const t = validarImportacion([f('0102030400', '4TO NIVEL', '', ''), f('1710034065', '1ER NIVEL', '', ''), f('0102030401', '', '', '')]).filas.map(x => x.tipo);
+  assert.deepEqual(t, ['nuevo', 'omitido', 'nuevo']);
 });
