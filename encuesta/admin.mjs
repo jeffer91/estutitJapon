@@ -102,7 +102,7 @@ function configurar() {
 }
 
 // ---------- Panel ----------
-const SECCIONES = {indicadores: ['Indicadores', verIndicadores], estudiantes: ['Estudiantes', verEstudiantes], importar: ['Importar', verImportar], exportar: ['Exportar', verExportar], clave: ['Clave', verClave]};
+const SECCIONES = {indicadores: ['Indicadores', verIndicadores], estudiantes: ['Estudiantes', verEstudiantes], correos: ['Correos', verCorreos], importar: ['Importar', verImportar], exportar: ['Exportar', verExportar], clave: ['Clave', verClave]};
 function marco() {
   vista.replaceChildren(h('h1', {}, 'Administración de titulación'), h('nav', {'aria-label': 'Secciones'}, Object.entries(SECCIONES).map(([k, [t]]) => h('button', {'data-s': k, onclick: () => { seccion = k; aviso(document.getElementById('general')); mostrar(); }}, t))),
     h('p', {id: 'general', hidden: true, role: 'status'}), h('div', {id: 'filtros'}), h('div', {id: 'contenido'}));
@@ -110,7 +110,7 @@ function marco() {
 }
 function mostrar() {
   vista.querySelectorAll('nav button').forEach(b => { if (b.dataset.s === seccion) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-  const usa = ['indicadores', 'estudiantes', 'exportar'].includes(seccion) && lista.length;
+  const usa = ['indicadores', 'estudiantes', 'correos', 'exportar'].includes(seccion) && lista.length;
   document.getElementById('filtros').replaceChildren(...(usa ? [barraFiltros()] : []));
   contenido();
 }
@@ -198,7 +198,7 @@ function ficha(cedula) {
       bloqueF('Datos académicos', dl([['Carrera', e.carrera], ['Sede', e.sede], ['Período académico', e.periodo], ['Modalidad de titulación', e.modalidad]])),
       bloqueF('Situación actual', dl([['Estado de titulación', e.estadoTexto], ['Días de espera', e.espera ? `${e.espera.dias} (${e.espera.proceso.toLowerCase()})` : 'No aplica'], ['Intención de culminar', e.intencion]]),
         e.motivos.length > 0 && h('div', {}, h('p', {class: 'nota'}, 'Pendientes declarados'), h('ul', {class: 'f-lista'}, e.motivos.map(m => h('li', {}, m))))),
-      bloqueF('Seguimiento', dl([['Responsable', s.responsable], ['Último contacto', s.ultimoContacto], ['Próximo contacto', s.proximoContacto], ['Observaciones', s.observaciones]])))],
+      bloqueF('Seguimiento', dl([['Responsable', s.responsable], ['Último contacto', s.ultimoContacto], ['Próximo contacto', s.proximoContacto], ['Invitación a la encuesta', s.invitado], ['Observaciones', s.observaciones]])))],
     Encuesta: [r ? h('div', {class: 'f-columnas'},
       bloqueF('Respuesta', pares([['Fecha', fechaLocal(r.fecha)], ['Estado declarado', K.ESTADOS[r.estado]], ['Modalidad', r.modalidad], ['Motivos', (r.motivos || []).join(', ')], ['Otro motivo', r.otroMotivo], ['Intención de culminar', r.intencion],
         ...Object.keys(K.FECHAS).map(f => [K.etiquetaFecha(f, r.estado).replace('aprobaste tu', 'aprobó su').replace('tu incorporación', 'su incorporación'), r[f]])])),
@@ -238,6 +238,58 @@ function ficha(cedula) {
   }
   d.onclose = () => d.remove(); document.body.append(d); d.showModal();
   api.historial(cedula).then(x => hist.replaceChildren(x.length ? tabla(['Fecha', 'Gestión', 'Responsable'], x.map(y => [new Date(y.fecha).toLocaleString('es-EC', {timeZone: 'America/Guayaquil', dateStyle: 'short', timeStyle: 'short'}), y.detalle, y.responsable])) : h('p', {class: 'nota'}, 'Sin gestiones registradas.')), x => hist.replaceChildren(h('p', {class: 'aviso error'}, error(x))));
+}
+
+// ---------- Correos ----------
+// Abre borradores en Outlook web; quien envía es la persona. Nada sale de aquí automáticamente.
+const LOTE_CORREO = 20, ENCUESTA_URL = new URL('./', location.href.split(/[?#]/)[0]).href;
+const correo = {grupo: 'nuevos', cual: 'correoInstitucional', modo: 'uno', asunto: 'Encuesta de titulación - Universitario Japón',
+  texto: `Hola, {nombre}:\n\nLa Coordinación de Titulación del Universitario Japón quiere conocer en qué etapa está tu proceso de titulación para poder acompañarte.\n\nResponde esta encuesta con tu número de cédula. Toma pocos minutos:\n${ENCUESTA_URL}\n\nGracias por tu tiempo.\n\nCoordinación de Titulación\nUniversitario Japón`};
+const enlaceOutlook = p => 'https://outlook.office.com/mail/deeplink/compose?' + Object.entries(p).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+const direccion = e => correo.cual === 'correoPersonal' ? e.correoPersonal || e.correoInstitucional : e.correoInstitucional || e.correoPersonal;
+const mensajePara = nombre => nombre ? correo.texto.replace(/\{nombre\}/g, () => nombre) : correo.texto.replace(/,?\s*\{nombre\}/g, '');
+function verCorreos(l) {
+  if (!lista.length) return vacio();
+  const hoy = K.hoy(), sinResponder = l.filter(e => !e.r), grupos = {
+    nuevos: sinResponder.filter(e => !e.s.invitado && direccion(e)),
+    recordar: sinResponder.filter(e => e.s.invitado && e.s.invitado < hoy && direccion(e)).sort((a, b) => a.s.invitado.localeCompare(b.s.invitado))
+  };
+  const cola = grupos[correo.grupo], lote = cola.slice(0, LOTE_CORREO), elegidos = new Set(lote.map(e => e.cedula)), msg = aviso0(), marcaMsg = aviso0();
+  const sel = () => lote.filter(e => elegidos.has(e.cedula));
+  const cambia = k => ev => { correo[k] = ev.target.value; };
+  const recarga = k => ev => { correo[k] = ev.target.value; contenido(); };
+  const enlaceDe = e => enlaceOutlook({to: direccion(e), subject: correo.asunto, body: mensajePara(propio(e.nombres))});
+  const abrirB = h('button', {type: 'button'}), marcar = h('button', {type: 'button', class: 'secundario'}), copiar = h('button', {type: 'button', class: 'secundario'}, 'Copiar direcciones');
+  const rotulos = () => { const n = sel().length, u = n === 1; abrirB.textContent = correo.modo === 'uno' ? `Abrir ${n} ${u ? 'correo' : 'correos'} en Outlook` : `Abrir un correo para ${n} en Outlook`; marcar.textContent = `Ya ${u ? 'lo' : 'los'} envié: marcar ${n}`; abrirB.disabled = marcar.disabled = copiar.disabled = !n; };
+  abrirB.onclick = () => {
+    if (!correo.asunto.trim() || !correo.texto.trim()) return aviso(msg, 'Escribe el asunto y el mensaje.', 'error');
+    const urls = correo.modo === 'uno' ? sel().map(enlaceDe) : [enlaceOutlook({bcc: sel().map(direccion).join(','), subject: correo.asunto, body: mensajePara('')})];
+    let abiertos = 0;
+    for (const u of urls) { const w = window.open('about:blank', '_blank'); if (!w) continue; w.opener = null; w.location.replace(u); abiertos++; }
+    if (abiertos < urls.length) aviso(msg, `El navegador bloqueó ${urls.length - abiertos} de ${urls.length} ventanas. Pulsa el ícono de ventanas bloqueadas en la barra de direcciones, elige «Permitir siempre» para este sitio, cierra las que se abrieron y vuelve a intentarlo.`, 'error');
+    else aviso(msg, correo.modo === 'uno' ? `Se abrieron ${abiertos} borradores. Revisa y pulsa Enviar en cada uno; después vuelve aquí y márcalos como enviados.` : 'Se abrió un borrador. Comprueba que las direcciones estén en CCO. Si ese campo está vacío, usa «Copiar direcciones» y pégalas en CCO.');
+  };
+  copiar.onclick = async () => { await navigator.clipboard.writeText(sel().map(direccion).join('; ')); copiar.textContent = 'Direcciones copiadas'; };
+  marcar.onclick = () => ocupado(marcar, marcaMsg, async () => {
+    const x = sel(); let n = 0;
+    try {
+      for (const e of x) { datos.seguimiento[e.cedula] = await api.guardarSeguimiento(e.cedula, {invitado: hoy, ultimoContacto: hoy}, correo.grupo === 'nuevos' ? 'Se envió por correo la invitación a la encuesta' : 'Se envió por correo un recordatorio de la encuesta'); n++; contarReposo(); }
+    } catch (e) { throw new Error(`${error(e)} Se marcaron ${n} de ${x.length}.`); } finally { lista = unir(datos); guardarCopia(clave, datos); }
+    mostrar(); aviso(document.getElementById('general'), `${n} marcados como enviados. ${grupos[correo.grupo].length > n ? 'Ya puedes abrir el siguiente grupo.' : 'No quedan más en este grupo.'}`);
+  }, e => e.message).then(rotulos);
+  rotulos();
+  const asunto = h('input', {value: correo.asunto, maxlength: 200, oninput: cambia('asunto')}), texto = h('textarea', {rows: 11, maxlength: 1500, oninput: cambia('texto')}); texto.value = correo.texto;
+  // El enlace se calcula al pulsar para incluir los últimos cambios del mensaje.
+  const uno = e => h('a', {href: enlaceDe(e), target: '_blank', rel: 'noopener', onclick: ev => { ev.currentTarget.href = enlaceDe(e); }}, 'Abrir');
+  return [h('section', {class: 'panel'}, h('h2', {}, 'Enviar la encuesta por correo'), h('ul', {class: 'resumen'}, [[grupos.nuevos.length, 'Por invitar'], [sinResponder.filter(e => e.s.invitado).length, 'Invitados sin responder'], [l.length - sinResponder.length, 'Ya respondieron']].map(([n, t]) => h('li', {}, h('b', {}, entero(n)), t))),
+    h('div', {class: 'rejilla'}, campo('A quiénes', selector({onchange: recarga('grupo')}, [['nuevos', 'Todavía no invitados'], ['recordar', 'Recordatorio a quienes no responden']], null, correo.grupo)),
+      campo('Correo', selector({onchange: recarga('cual')}, [['correoInstitucional', 'Institucional'], ['correoPersonal', 'Personal']], null, correo.cual)),
+      campo('Forma de envío', selector({onchange: recarga('modo')}, [['uno', 'Un correo por estudiante, con su nombre'], ['grupo', 'Un solo correo para los 20, en copia oculta']], null, correo.modo))),
+    campo('Asunto', asunto), campo('Mensaje', texto, '{nombre} se reemplaza por el nombre del estudiante. En el correo para los 20 se omite.')),
+  h('section', {class: 'panel'}, h('h2', {}, lote.length ? `Siguiente grupo: ${lote.length} de ${entero(cola.length)}` : 'No hay correos pendientes'),
+    lote.length ? [h('div', {class: 'acciones'}, abrirB, marcar, correo.modo === 'grupo' && copiar), msg, marcaMsg,
+      tabla(['Enviar', 'Estudiante', 'Correo', 'Última invitación', ''], lote.map(e => [h('input', {type: 'checkbox', class: 'casilla', checked: true, 'aria-label': 'Incluir a ' + propio(e.nombre), onchange: ev => { if (ev.target.checked) elegidos.add(e.cedula); else elegidos.delete(e.cedula); rotulos(); }}), propio(e.nombre), direccion(e), e.s.invitado || 'Nunca', uno(e)]))]
+      : h('p', {}, correo.grupo === 'nuevos' ? 'Todos los estudiantes de este filtro ya fueron invitados o respondieron.' : 'No hay invitados de días anteriores que sigan sin responder.'))];
 }
 
 // ---------- Importar ----------
