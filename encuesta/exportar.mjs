@@ -1,14 +1,14 @@
-import {ESTADOS, RECUPERACION, ASPECTOS, REQUISITOS} from './catalogo.mjs';
-import {calcular, fechaLocal, REQ} from './indicadores.mjs?v=20';
-import {DOCS} from './titulacion.mjs?v=20';
-import {SITUACION} from './archivos.mjs?v=20';
-import {CURSOS, ESTADO_CURSO} from './matriz.mjs?v=17';
-import {CAMPOS} from './validar-importacion.mjs';
+import {ESTADOS, RECUPERACION, ASPECTOS, REQUISITOS, EXPEDIENTE, DECLARA} from './catalogo.mjs?v=21';
+import {calcular, fechaLocal, REQ} from './indicadores.mjs?v=21';
+import {DOCS} from './titulacion.mjs?v=21';
+import {SITUACION} from './archivos.mjs?v=21';
+import {CURSOS, ESTADO_CURSO} from './matriz.mjs?v=21';
+import {CAMPOS} from './validar-importacion.mjs?v=21';
 const siNo = x => !x ? '' : x.completa ? 'Sí' : 'No';
 const ficha = e => ({'Cédula': e.documento, 'Documento extranjero': e.extranjero ? 'Sí' : '', 'Nombres': e.nombres, 'Apellidos': e.apellidos, 'Carrera': e.carrera, 'Período académico': e.periodo, 'Sede': e.sede, 'Nivel': e.nivel || '', 'Niveles aprobados': e.nivelesAprobados || '', 'Documentos que faltan': (e.revision?.faltan ?? []).map(k => DOCS[k]).join(', '), 'Observación de la matriz manual': e.revision?.nota || '', 'Tutor': e.revision?.tutor || '', 'Tema': e.revision?.tema || '', 'Matrícula': SITUACION[e.situacion], 'Sección': e.matricula?.seccion || '', 'Coordinación': e.matricula?.coordinacion || '', 'Saldo pendiente': !e.matricula ? '' : e.matricula.saldo ? 'Sí' : 'No', 'Horas de prácticas': e.horasPracticas ?? '', 'Prácticas completas': siNo(e.practicas), 'Horas de vinculación': e.horasVinculacion ?? '', 'Vinculación completa': siNo(e.vinculacion), 'Inglés aprobado': e.ingles.nivel, 'Ejes transversales aprobados': e.ejes.aprobados.map(k => CURSOS[k]).join(', '), 'Curso de titulación': e.titulacion ? `${e.titulacion.nombre}: ${ESTADO_CURSO[e.titulacion.estado]}` : ''});
 const contacto = e => ({'Correo institucional': e.correoInstitucional, 'Correo personal': e.correoPersonal, 'Teléfono': e.telefono});
 const respuesta = r => ({
-  'Fecha de respuesta': fechaLocal(r.fecha), 'Estado de titulación': ESTADOS[r.estado], 'Modalidad': r.modalidad, 'Motivos': (r.motivos || []).join('; '), 'Otro motivo': r.otroMotivo || '',
+  'Fecha de respuesta': fechaLocal(r.fecha), 'Estado de titulación': ESTADOS[r.estado], 'Modalidad': r.modalidad, ...Object.fromEntries(Object.entries(EXPEDIENTE).map(([k, q]) => ['Declara: ' + q.nombre, DECLARA[r.requisitos?.[k]] ?? ''])), 'Motivos': (r.motivos || []).join('; '), 'Otro motivo': r.otroMotivo || '',
   'Intención de culminar': r.intencion || '', 'Fecha de cumplimiento o aprobación': r.fechaRequisitos || '', 'Notificación por correo': r.notificado == null ? '' : r.notificado ? 'Sí' : 'No',
   'Fecha de notificación': r.fechaNotificacion || '', 'Fecha de defensa': r.fechaDefensa || '', 'Fecha de incorporación': r.fechaIncorporacion || '',
   ...Object.fromEntries(Object.entries(ASPECTOS).map(([k, n]) => [n, r.satisfaccion?.[k] ?? ''])), 'Recomendación (0-10)': r.nps ?? '', '¿Qué debería mejorar?': r.mejora || '', 'Observaciones': r.observaciones || '', 'Versión de consentimiento': r.consentimiento

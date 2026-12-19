@@ -1,5 +1,5 @@
-import {cedulaValida, idDocumento, normalizarDocumento, pareceExtranjero} from './catalogo.mjs?v=13';
-import {mismaPersona} from './novedades.mjs?v=13';
+import {cedulaValida, idDocumento, normalizarDocumento, pareceExtranjero} from './catalogo.mjs?v=21';
+import {mismaPersona} from './novedades.mjs?v=21';
 export const CAMPOS = [
   ['cedula', 'Cédula', true, ['ci', 'identificacion', 'numero de cedula']], ['nombres', 'Nombres', true, ['nombre']], ['apellidos', 'Apellidos', true, ['apellido']],
   ['carrera', 'Carrera', true, []], ['periodo', 'Período académico', false, ['periodo']], ['sede', 'Sede', false, []],

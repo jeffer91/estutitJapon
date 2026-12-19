@@ -1,9 +1,9 @@
 // Indicadores por apartados, con menú lateral. Recibe los datos ya filtrados y cómo abrir la lista de estudiantes.
 import {h, tabla, selector} from './ui.mjs';
 import * as G from './graficos.mjs?v=14';
-import {REQ} from './indicadores.mjs?v=20';
-import {DOCS} from './titulacion.mjs?v=20';
-import {SITUACION} from './archivos.mjs?v=20';
+import {REQ} from './indicadores.mjs?v=21';
+import {DOCS} from './titulacion.mjs?v=21';
+import {SITUACION} from './archivos.mjs?v=21';
 const C = G.COLOR, entero = n => n == null ? '—' : n.toLocaleString('es-EC');
 const decimal = n => n == null ? '—' : n.toLocaleString('es-EC', {minimumFractionDigits: 1, maximumFractionDigits: 1});
 const pct = (n, t) => t ? Math.round(n / t * 100) : 0;
@@ -61,8 +61,9 @@ export function vistaIndicadores({k, apartado, cambiar, abrir}) {
       graficos(G.tarjeta('Estado de titulación', '', G.barrasH(k.estados), ['Estado', est[1]], k.estados), G.tarjeta('Días de espera por proceso', 'Promedio de días', G.barrasH(k.esperas.map(([a, b, n]) => [a, b, `${n} ${n === 1 ? 'estudiante' : 'estudiantes'}`]), {unidad: 'días'}), ['Proceso', 'Días', 'Estudiantes'], k.esperas),
         G.tarjeta('Etapas de seguimiento', '', G.barrasH(k.etapas), ['Etapa', est[1]], T ? k.etapas : [], true),
         G.tarjeta('Evolución', 'Acumulado mensual. Contactados: alcanzaron la etapa 3 o una posterior.', G.lineas(k.evolucion, [{nombre: 'Contactados', clave: 'contactados', color: C.principal}, {nombre: 'Graduados', clave: 'graduados', color: C.dorado}]), ['Mes', 'Contactados', 'Graduados'], k.evolucion.some(p => p.contactados) ? k.evolucion.map(p => [p.mes, p.contactados, p.graduados]) : [], true))],
-    encuesta: () => [kpis(kpi('Invitados por correo', k.invitados, `${pct(k.invitados, T)} % del total`, {invitado: 'si'}), kpi('Respondieron', k.respondidas, `${pct(k.respondidas, T)} % del total`, {respondio: 'si'}), kpi('Faltan por responder', T - k.respondidas, `${pct(T - k.respondidas, T)} % del total`, {respondio: 'no'}), kpi('Interesados en culminar', k.interesados, 'no graduados')),
-      graficos(G.tarjeta('Por qué no se han graduado', 'Un estudiante puede señalar varios motivos.', G.barrasH(k.motivos), ['Motivo', est[1]], k.motivos), G.tarjeta('Cuándo desean culminar', '', G.barrasH(k.intenciones), ['Intención', est[1]], k.intenciones))],
+    encuesta: () => [kpis(kpi('Invitados por correo', k.invitados, `${pct(k.invitados, T)} % del total`, {invitado: 'si'}), kpi('Respondieron', k.respondidas, `${pct(k.respondidas, T)} % del total`, {respondio: 'si'}), kpi('Faltan por responder', T - k.respondidas, `${pct(T - k.respondidas, T)} % del total`, {respondio: 'no'}), kpi('No coincide con los registros', k.difieren, 'en al menos un requisito', {difiere: 'si'})),
+      k.declarado.some(x => x.cumplido + x.proceso + x.pendiente) ? h('section', {class: 'tarjeta'}, h('h3', {}, 'Lo que declaran los estudiantes'), tabla(['Requisito', 'Cumplido', 'En proceso', 'Pendiente', 'No aplica', 'No coincide con los registros'], k.declarado.map(x => [h('b', {}, x.nombre), entero(x.cumplido), entero(x.proceso), entero(x.pendiente), x.na || '', x.difieren ? h('button', {type: 'button', class: 'enlace', onclick: () => abrir({difiere: x.id})}, entero(x.difieren)) : '0']))) : h('p', {class: 'vacio'}, 'Todavía no hay respuestas de la encuesta de requisitos.'),
+      graficos(G.tarjeta('Qué les falta, según ellos', 'Un estudiante puede señalar varios requisitos.', G.barrasH(k.motivos), ['Motivo', est[1]], k.motivos), k.intenciones.length > 0 && G.tarjeta('Cuándo desean culminar', '', G.barrasH(k.intenciones), ['Intención', est[1]], k.intenciones))],
     satisfaccion: () => [kpis(kpi('Satisfacción promedio', decimal(k.satisfaccion), 'sobre 5'), kpi('Índice NPS', k.nps == null ? '—' : String(k.nps), 'de −100 a 100'), kpi('Evaluaciones', k.evaluaciones, 'incorporados y graduados')),
       graficos(G.tarjeta('Satisfacción general', '1: muy insatisfecho · 5: muy satisfecho', G.columnas(k.niveles), ['Nivel', 'Respuestas'], k.evaluaciones ? k.niveles : []), G.tarjeta('Satisfacción por aspecto', 'Promedio sobre 5', G.barrasH(k.aspectos, {max: 5, formato: decimal, unidad: 'sobre 5'}), ['Aspecto', 'Promedio'], k.evaluaciones ? k.aspectos.map(([a, b]) => [a, decimal(b)]) : []),
         G.tarjeta('Recomendación (NPS)', 'Promotores: 9-10 · Pasivos: 7-8 · Detractores: 0-6', G.apilada([['Promotores', k.grupos.promotores, C.principal], ['Pasivos', k.grupos.pasivos, C.neutro], ['Detractores', k.grupos.detractores, C.dorado]]), ['Grupo', 'Respuestas'], k.nps == null ? [] : [['Promotores', k.grupos.promotores], ['Pasivos', k.grupos.pasivos], ['Detractores', k.grupos.detractores]], true))]

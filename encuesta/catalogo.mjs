@@ -9,7 +9,8 @@ export const ESTADOS = {
   7: 'Ya recibí la fecha de incorporación por correo',
   8: 'Me incorporé, pero espero mi título',
   9: 'Ya me gradué y recibí mi título',
-  10: 'Desconozco mi estado actual'
+  10: 'Desconozco mi estado actual',
+  11: 'Declara cumplidos todos los requisitos'
 };
 export const GRADUADO = 9;
 export const SIN_MODALIDAD = 'Todavía no he seleccionado una modalidad';
@@ -24,7 +25,7 @@ export const MOTIVOS = [
   ['Prácticas preprofesionales', true], ['Vinculación con la sociedad', true],
   ['Inglés o segunda lengua', true], ['Ejes transversales', true],
   ['Obligaciones financieras', true], ['Biblioteca', true], ['Certificado médico', true],
-  ['Requisito de titulación pendiente', true], ['Dificultades económicas', false],
+  ['Requisito de titulación pendiente', true], ['Convalidación pendiente', true], ['Dificultades económicas', false],
   ['Falta de tiempo', false], ['No aprobé mi modalidad de titulación', false],
   ['Falta de información', false], ['Problemas personales o familiares', false],
   ['No he recibido fecha de defensa', false], ['No he recibido fecha de incorporación', false],
@@ -39,13 +40,31 @@ export const ASPECTOS = {
   informacion: 'Información recibida', titulacion: 'Atención de Titulación', secretaria: 'Atención de Secretaría',
   docentes: 'Acompañamiento docente', cronograma: 'Cumplimiento del cronograma', general: 'Satisfacción general'
 };
+// Requisitos del expediente que declara el estudiante. motivo: nombre con el que cuenta en el panel si no está cumplido.
+export const EXPEDIENTE = {
+  malla: {nombre: 'Materias y niveles de la malla aprobados', motivo: 'Malla curricular pendiente'},
+  practicas: {nombre: 'Prácticas preprofesionales terminadas (240 horas)', motivo: 'Prácticas preprofesionales'},
+  vinculacion: {nombre: 'Vinculación con la sociedad terminada (96 horas)', motivo: 'Vinculación con la sociedad'},
+  ingles: {nombre: 'Inglés B1, con certificado', motivo: 'Inglés o segunda lengua'},
+  ejes: {nombre: 'Ejes transversales: coaching, neuroliderazgo y neurooratoria', motivo: 'Ejes transversales'},
+  convalidacion: {nombre: 'Convalidación lista', motivo: 'Convalidación pendiente', opcional: true},
+  adeudar: {nombre: 'Certificado de no adeudar', motivo: 'Obligaciones financieras'},
+  libro: {nombre: 'Acta de donación del libro', motivo: 'Biblioteca'},
+  titulacion: {nombre: 'Titulación aprobada dentro del cronograma', motivo: 'Requisito de titulación pendiente'},
+  carpeta: {nombre: 'Carpeta completa y entregada', motivo: 'No completé mi carpeta de graduación'}
+};
+export const DECLARA = {cumplido: 'Cumplido', proceso: 'En proceso', pendiente: 'Pendiente', na: 'No aplica'};
+export const opcionesDe = k => Object.keys(DECLARA).filter(d => d !== 'na' || EXPEDIENTE[k].opcional);
+// Los reportes traen las carreras en mayúsculas y a veces sin tildes.
+const TILDES = {administracion: 'administración', educacion: 'educación', enfermeria: 'enfermería', gestion: 'gestión', rehabilitacion: 'rehabilitación', fisica: 'física', estetica: 'estética', tecnologia: 'tecnología', mecanica: 'mecánica', gastronomia: 'gastronomía'};
+export const carreraLegible = t => String(t ?? '').toLowerCase().split(/\s+/).filter(Boolean).map((x, i) => { const y = TILDES[x] ?? x; return i && /^(de|del|en|y|la|el|las|los)$/.test(y) ? y : y[0].toUpperCase() + y.slice(1); }).join(' ');
 export const RECUPERACION = {
   1: 'Estudiante identificado', 2: 'Contacto pendiente', 3: 'Estudiante contactado', 4: 'Requisitos en regularización',
   5: 'Modalidad de titulación en desarrollo', 6: 'Examen o defensa programada', 7: 'Modalidad aprobada',
   8: 'Incorporación programada', 9: 'Estudiante graduado'
 };
 // Etapa de recuperación mínima que implica lo que declara el estudiante.
-export const ETAPA_POR_ESTADO = {1: 4, 2: 2, 3: 5, 4: 5, 5: 6, 6: 7, 7: 8, 8: 8, 9: 9, 10: 2};
+export const ETAPA_POR_ESTADO = {1: 4, 2: 2, 3: 5, 4: 5, 5: 6, 6: 7, 7: 8, 8: 8, 9: 9, 10: 2, 11: 7};
 
 // Preguntas que corresponden a cada estado. Una fecha con * es obligatoria.
 export const FECHAS = {
@@ -117,7 +136,8 @@ export function validarRespuesta(x, dia = hoy()) {
   const errores = [], r = {};
   if (!x || typeof x !== 'object') return {respuesta: null, errores: ['Respuesta vacía']};
   if (!cedulaConFormato(x.cedula)) errores.push('Cédula no válida');
-  if (!Object.hasOwn(ESTADOS, x.estado) || !Number.isInteger(x.estado)) return {respuesta: null, errores: [...errores, 'Selecciona tu estado de titulación']};
+  if (x.requisitos) return validarExpediente(x, errores);
+  if (!Object.hasOwn(PREGUNTAS, x.estado) || !Number.isInteger(x.estado)) return {respuesta: null, errores: [...errores, 'Selecciona tu estado de titulación']};
   const p = PREGUNTAS[x.estado];
   Object.assign(r, {cedula: x.cedula, estado: x.estado, consentimiento: texto(x.consentimiento, 20)});
   if (!r.consentimiento) errores.push('Falta aceptar el tratamiento de datos');
@@ -156,4 +176,15 @@ export function validarRespuesta(x, dia = hoy()) {
   }
   r.observaciones = texto(x.observaciones, 1500);
   return {respuesta: errores.length ? null : r, errores};
+}
+// Encuesta vigente: el estudiante declara cada requisito. El estado y los motivos se deducen para que el panel los cuente igual.
+function validarExpediente(x, errores) {
+  const requisitos = {};
+  for (const [k, q] of Object.entries(EXPEDIENTE)) if (opcionesDe(k).includes(x.requisitos[k])) requisitos[k] = x.requisitos[k]; else errores.push('Marque una opción en: ' + q.nombre);
+  if (![...MODALIDADES_ACTIVAS, SIN_MODALIDAD].includes(x.modalidad)) errores.push('Seleccione su proceso de titulación');
+  else if (x.modalidad === SIN_MODALIDAD && requisitos.titulacion === 'cumplido') errores.push('Si su titulación está aprobada, seleccione en qué proceso');
+  const consentimiento = texto(x.consentimiento, 20); if (!consentimiento) errores.push('Falta aceptar el tratamiento de datos');
+  const faltan = Object.keys(EXPEDIENTE).filter(k => ['proceso', 'pendiente'].includes(requisitos[k]));
+  const respuesta = {cedula: x.cedula, estado: faltan.length ? 1 : 11, consentimiento, modalidad: x.modalidad, requisitos, motivos: faltan.length ? faltan.map(k => EXPEDIENTE[k].motivo) : [NINGUNO], otroMotivo: '', observaciones: texto(x.observaciones, 1500)};
+  return {respuesta: errores.length ? null : respuesta, errores};
 }

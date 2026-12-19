@@ -39,5 +39,5 @@ export function cuerpo(lista, nombre = '') {
   const una = lista.length === 1;
   return `${nombre.trim() ? `Hola, ${nombre.trim()}:` : 'Buen día:'}\n\nAl revisar a los estudiantes de nivel 4 que están en titulación encontramos ${una ? 'una cédula' : `${lista.length} cédulas`} con novedades. Esto puede impedir que ${una ? 'el estudiante responda' : 'respondan'} la encuesta de titulación.\n\n`
     + lista.map((n, i) => `${i + 1}. ${n.apellidos} ${n.nombres}\n   Carrera: ${n.carrera}\n   Cédula registrada: ${n.cedula || 'sin dato'}\n   Novedad: ${n.motivo}`).join('\n\n')
-    + `\n\n¿Nos ayudas a verificar${una ? 'la' : 'las'} y corregir${una ? 'la' : 'las'} en el sistema académico? Si ${una ? 'es' : 'alguna es'} un pasaporte o documento extranjero, avísanos, por favor.\n\nGracias por tu ayuda.\n\nCoordinación de Titulación\nUniversitario Japón`;
+    + `\n\n¿Nos ayudas a verificar${una ? 'la' : 'las'} y corregir${una ? 'la' : 'las'} en el sistema académico? Si ${una ? 'es' : 'alguna es'} un pasaporte o documento extranjero, avísanos, por favor.\n\nGracias por tu ayuda.\n\nÁrea de Titulación\nUniversitario Japón`;
 }

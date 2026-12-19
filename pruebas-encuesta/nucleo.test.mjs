@@ -11,7 +11,8 @@ import * as K from '../encuesta/catalogo.mjs';
 import {clasificarCurso, esMatriz, leerMatriz, sumar} from '../encuesta/matriz.mjs';
 import {tipoArchivo, leerMatriculas, matriculasDe, leerIes, leerDocentes} from '../encuesta/archivos.mjs';
 import {leerObservacion, leerMatrizTitulacion, revisionesDe, porAgregarDe} from '../encuesta/titulacion.mjs';
-import {loQueFalta, textoPendientes, componer, proximoLunes} from '../encuesta/mensaje.mjs';
+import {loQueFalta, textoPendientes, componer, consta, difiere} from '../encuesta/mensaje.mjs';
+import {EXPEDIENTE, carreraLegible} from '../encuesta/catalogo.mjs';
 import {fusionar, cuerpo, puedeSerExtranjero} from '../encuesta/novedades.mjs';
 import {createRequire} from 'node:module';
 const XLSX = createRequire(import.meta.url)('../encuesta/vendor/xlsx.full.min.js');
@@ -155,12 +156,21 @@ test('matriz manual de titulación: documentos, montos, temas por nombre', () =>
 });
 test('correo personalizado: solo lo que consta, sin montos ni huecos', () => {
   const e = x => unir({perfiles: {a: {...P('a', 'X'), ...x}}, respuestas: {}, seguimiento: {}})[0], ap = {e: 'aprobado', f: '2026-01-01'};
-  assert.deepEqual(loQueFalta(e({})), []); assert.match(textoPendientes([]), /necesito tu respuesta/);
-  assert.deepEqual(loQueFalta(e({horasPracticas: '120', cursos: {a1: ap, coaching: ap}, nivelesAprobados: 'I, II, III'})), ['Completar la malla: nivel IV', 'Prácticas preprofesionales: te constan 120 de 240 horas', 'Aprobar inglés B1 (te consta hasta A1)', 'Ejes transversales: aún no consta aprobado Neuroliderazgo y Neurooratoria']);
-  const x = loQueFalta(e({horasPracticas: '240', cursos: {b1: ap}, revision: {faltan: ['practicas', 'idiomas', 'adeudar', 'ejes'], materias: false, deuda: true, nota: 'DEUDA'}}));
-  assert.equal(x.length, 4); assert.match(x[0], /ya constan completas/); assert.match(x[1], /B1 ya consta/); assert.ok(!/\bdeuda\b/i.test(x.join()));
-  assert.equal(componer('Hola, {nombre}:\n\n{pendientes}\n\n{yo} $& {otro}', {nombre: '', pendientes: '', yo: '$1'}), 'Hola:\n\n$1 $& {otro}');
-  assert.deepEqual(['2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22'].map(proximoLunes), ['lunes 21 de diciembre', 'lunes 21 de diciembre', 'lunes 21 de diciembre', 'lunes 28 de diciembre']);
+  assert.deepEqual(loQueFalta(e({})), []); assert.match(textoPendientes([]), /confirmar qué requisitos/);
+  assert.deepEqual(loQueFalta(e({horasPracticas: '120', cursos: {a1: ap, coaching: ap}, nivelesAprobados: 'I, II, III'})), ['Malla curricular: nivel IV', 'Prácticas preprofesionales (120 de 240 horas)', 'Inglés B1 (aprobado hasta A1)', 'Ejes transversales: Neuroliderazgo y Neurooratoria']);
+  assert.deepEqual(loQueFalta(e({horasPracticas: '240', cursos: {b1: ap}, revision: {faltan: ['practicas', 'idiomas', 'adeudar', 'ejes'], materias: false, deuda: true, nota: 'DEUDA'}})), ['Certificado de prácticas preprofesionales', 'Certificado de idiomas', 'Certificado de ejes transversales', 'Certificado de no adeudar']);
+  const t = '{nombre}\nCarrera: {carrera}\n\nHola {yo} $& {otro}'; assert.equal(componer(t, {nombre: 'Ana', carrera: 'X', yo: '$1'}), 'Ana\nCarrera: X\n\nHola $1 $& {otro}'); assert.equal(componer(t, {nombre: '', carrera: '', yo: 'Z'}), 'Hola Z $& {otro}');
+  assert.deepEqual(['EDUCACION INICIAL', 'TECNOLOGIA SUPERIOR EN CONTABILIDAD', 'MECÁNICA AUTOMOTRIZ'].map(carreraLegible), ['Educación Inicial', 'Tecnología Superior en Contabilidad', 'Mecánica Automotriz']);
+});
+test('encuesta de requisitos: valida, deduce y compara con los registros', () => {
+  const todos = v => Object.fromEntries(Object.keys(EXPEDIENTE).map(k => [k, v])), x = {cedula: '1710034065', consentimiento: '2026-12', modalidad: 'Examen complexivo', requisitos: todos('cumplido'), observaciones: ' a ', satisfaccion: 1};
+  const r = validarRespuesta(x).respuesta; assert.deepEqual([r.estado, r.motivos, r.observaciones, r.satisfaccion], [11, ['Ningún requisito pendiente'], 'a', undefined]);
+  const v = validarRespuesta({...x, requisitos: {...todos('cumplido'), convalidacion: 'na', libro: 'pendiente', ingles: 'proceso'}}).respuesta; assert.deepEqual([v.estado, v.motivos], [1, ['Inglés o segunda lengua', 'Biblioteca']]);
+  for (const mal of [{requisitos: {...todos('cumplido'), libro: 'na'}}, {requisitos: {}}, {modalidad: 'Ensayo académico'}, {modalidad: 'Todavía no he seleccionado una modalidad'}, {consentimiento: ''}]) assert.equal(validarRespuesta({...x, ...mal}).respuesta, null);
+  assert.equal(validarRespuesta({cedula: x.cedula, estado: 11, consentimiento: 'a'}).respuesta, null);
+  const u = unir({perfiles: {a: {...P('a', 'X'), horasPracticas: '100', horasVinculacion: '96', revision: {faltan: ['adeudar']}}}, respuestas: {1: {...r, cedula: 'a', fecha: 1}}, seguimiento: {}});
+  assert.deepEqual(Object.keys(EXPEDIENTE).filter(k => difiere(u[0], k)), ['practicas', 'adeudar']); assert.equal(consta(u[0], 'vinculacion'), 'cumplido');
+  assert.equal(filtrar(u, {difiere: 'si'}).length, 1); assert.equal(filtrar(u, {difiere: 'libro'}).length, 0); assert.equal(calcular(u).difieren, 1);
 });
 test('matriz manual: agrega a quien falta con la carrera ya usada', () => {
   const b = {'APELLIDOS Y NOMBRES:': 'PAZ LEON ANA', CURSO: 'X', 'OBSERVACIONES ': 'FALTA', SEDE: 'QUITO', CARRERA: 'TECNOLOGÍA SUPERIOR EN GESTIÓN', 'EMAIL INSTITUCIONAL': 'a@itsjapon.edu.ec', 'TELF. MOVIL': '0990000000'};
