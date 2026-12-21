@@ -393,7 +393,6 @@ function verCorreos(l) {
   const abrirB = h('button', {type: 'button'}), marcar = h('button', {type: 'button', class: 'secundario'}), copiar = h('button', {type: 'button', class: 'secundario'}, 'Copiar direcciones');
   const rotulos = () => { const n = sel().length, u = n === 1; abrirB.textContent = correo.modo === 'uno' ? `Abrir ${n} ${u ? 'correo' : 'correos'} en Outlook` : `Abrir un correo para ${n} en Outlook`; marcar.textContent = `Ya ${u ? 'lo' : 'los'} envié: marcar ${n}`; abrirB.disabled = marcar.disabled = copiar.disabled = !n; };
   abrirB.onclick = () => {
-    if (!correo.asunto.trim() || !correo.texto.trim()) return aviso(msg, 'Escribe el asunto y el mensaje.', 'error');
     const vacios = Object.entries(FIRMA).filter(([k]) => !firma()[k].trim()).map(x => x[1]);
     if (vacios.length) return aviso(msg, `Completa primero: ${vacios.join(', ')}.`, 'error');
     const urls = correo.modo === 'uno' ? sel().map(enlaceDe) : [enlaceOutlook({bcc: sel().map(direccion).join(','), subject: correo.asunto, body: mensajePara('')})];
@@ -412,7 +411,6 @@ function verCorreos(l) {
     mostrar(); aviso(document.getElementById('general'), `${n} marcados como enviados. ${grupos[correo.grupo].length > n ? 'Ya puedes abrir el siguiente grupo.' : 'No quedan más en este grupo.'}`);
   }, e => e.message).then(rotulos);
   rotulos();
-  const asunto = h('input', {value: correo.asunto, maxlength: 200, oninput: cambia('asunto')}), texto = h('textarea', {rows: 15, maxlength: 1500, oninput: cambia('texto')}); texto.value = correo.texto;
   // El enlace se calcula al pulsar para incluir los últimos cambios del mensaje.
   const uno = e => h('a', {href: enlaceDe(e), target: '_blank', rel: 'noopener', onclick: ev => { ev.currentTarget.href = enlaceDe(e); }}, 'Abrir');
   const muestra = h('div', {class: 'detalle', hidden: true});
@@ -428,7 +426,7 @@ function verCorreos(l) {
       campo('Correo', selector({onchange: recarga('cual')}, [['correoInstitucional', 'Institucional'], ['correoPersonal', 'Personal']], null, correo.cual)),
       campo('Forma de envío', selector({onchange: recarga('modo')}, [['uno', 'Un correo por estudiante, con lo que le falta'], ['grupo', 'Un solo correo para los 10, en copia oculta']], null, correo.modo))),
     h('h3', {}, 'Quién escribe'), datosFirma, fMsg, h('div', {class: 'acciones'}, fB),
-    h('h3', {}, 'Mensaje'), campo('Asunto', asunto), campo('Texto', texto, 'Lo que está entre llaves se llena solo. {pendientes} es la lista de lo que le falta a cada estudiante; en el correo para los 10 no se incluye. Lo que pongas entre ** sale en mayúsculas, o en negrita y subrayado si lo copias con formato.')),
+    ),
   h('section', {class: 'panel'}, h('h2', {}, lote.length ? `Siguiente grupo: ${lote.length} de ${entero(cola.length)}` : 'No hay correos pendientes'),
     lote.length ? [h('div', {class: 'acciones'}, abrirB, marcar, correo.modo === 'grupo' && copiar), msg, marcaMsg, muestra,
       tabla(['Enviar', 'Estudiante', 'Lo que le falta', 'Correo', 'Última invitación', '', ''], lote.map(e => [h('input', {type: 'checkbox', class: 'casilla', checked: true, 'aria-label': 'Incluir a ' + propio(e.nombre), onchange: ev => { if (ev.target.checked) elegidos.add(e.cedula); else elegidos.delete(e.cedula); rotulos(); }}), propio(e.nombre), h('small', {}, loQueFalta(e).join('; ') || 'Sin datos'), direccion(e), e.s.invitado || 'Nunca', ver(e), uno(e)]))]
