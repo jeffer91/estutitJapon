@@ -150,6 +150,14 @@ export async function administracion(fs, db, claveTexto) {
       return (await fs.getDocs(fs.collection(db, COL.config, ruta, COL.historial))).docs.map(d => plano(d.data())).sort((a, b) => b.fecha - a.fecha);
     },
     // Retira los datos personales; queda solo una marca sin datos para que otros equipos también los borren.
+    async restablecerEncuesta(cedula, estado) {
+      const ids = Object.entries(estado.respuestas).filter(([, r]) => r.cedula === cedula).map(([id]) => id);
+      for (const grupo of trozos(ids, LOTE)) {
+        const b = loteAdmin();
+        for (const id of grupo) b.set(boveda(COL.respuestas, id), {eliminado: true, actualizado: ahora()});
+        await b.commit();
+      }
+    },
     async eliminar(cedula, estado) {
       const b = loteAdmin(), marca = () => ({eliminado: true, actualizado: ahora()});
       b.delete(fs.doc(db, COL.perfiles, cedula));
