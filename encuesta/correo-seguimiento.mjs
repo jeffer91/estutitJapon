@@ -5,9 +5,9 @@ const NOMBRES = {malla:'Malla curricular', practicas:'Prácticas', vinculacion:'
 const base = ['malla','practicas','vinculacion','ingles','ejes','adeudar','libro','carpeta','titulacion'];
 export function gruposCorreo(lista, direccion, dia = hoy()) {
   const normal = e => String(direccion(e)||'').trim().toLowerCase();
-  const usados = new Set(lista.filter(e=>e.r || e.graduado || e.s.invitado || e.s.correoPreparado).map(normal).filter(Boolean));
+  const usados = new Set(lista.filter(e=>e.r || e.graduado || e.s.respondioCorreo || e.s.invitado || e.s.correoPreparado).map(normal).filter(Boolean));
   const vistos = new Set();
-  const elegibles = lista.filter(e => !e.r && !e.graduado && normal(e));
+  const elegibles = lista.filter(e => !e.r && !e.graduado && !e.s.respondioCorreo && normal(e));
   const limite = new Date(dia+'T00:00:00Z'); limite.setUTCDate(limite.getUTCDate()-7);
   const corte = limite.toISOString().slice(0,10);
   const unicos = (filas, excluir = new Set()) => { vistos.clear(); return filas.filter(e=>{const k=normal(e);if(excluir.has(k)||vistos.has(k))return false;vistos.add(k);return true;}); };
@@ -15,7 +15,7 @@ export function gruposCorreo(lista, direccion, dia = hoy()) {
   return {nuevos:unicos(elegibles.filter(e => !e.s.invitado && !e.s.correoPreparado), usados),
     preparados:unicos(elegibles.filter(e=>e.s.correoPreparado)),
     recordar:unicos(elegibles.filter(e => !e.s.correoPreparado && e.s.invitado && e.s.invitado <= corte).sort((a,b) => a.s.invitado.localeCompare(b.s.invitado)),respondidos),
-    respondieron:lista.filter(e => !!e.r), graduados:lista.filter(e => e.graduado && !e.r)};
+    correoRespondido:lista.filter(e=>e.s.respondioCorreo && !e.r), respondieron:lista.filter(e => !!e.r), graduados:lista.filter(e => e.graduado && !e.r)};
 }
 export function destinatariosVigentes(lista, ids, grupo, direccion, dia = hoy()) {
   const permitidos = new Map((gruposCorreo(lista,direccion,dia)[grupo] ?? []).map(e => [e.cedula,e]));
