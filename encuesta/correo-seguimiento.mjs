@@ -4,9 +4,16 @@ import {loQueFalta, consta, difiere} from './mensaje.mjs?v=23';
 const NOMBRES = {malla:'Malla curricular', practicas:'Prácticas', vinculacion:'Vinculación', ingles:'Inglés', ejes:'Ejes transversales', adeudar:'No adeudar', libro:'Donación del libro', carpeta:'Carpeta de graduación', titulacion:'Titulación', convalidacion:'Convalidación', medico:'Certificado médico'};
 const base = ['malla','practicas','vinculacion','ingles','ejes','adeudar','libro','carpeta','titulacion'];
 export function gruposCorreo(lista, direccion, dia = hoy()) {
-  const elegibles = lista.filter(e => !e.r && !e.graduado && direccion(e));
-  return {nuevos:elegibles.filter(e => !e.s.invitado),
-    recordar:elegibles.filter(e => e.s.invitado && e.s.invitado < dia).sort((a,b) => a.s.invitado.localeCompare(b.s.invitado)),
+  const normal = e => String(direccion(e)||'').trim().toLowerCase();
+  const usados = new Set(lista.filter(e=>e.r || e.graduado || e.s.invitado).map(normal).filter(Boolean));
+  const vistos = new Set();
+  const elegibles = lista.filter(e => !e.r && !e.graduado && normal(e));
+  const limite = new Date(dia+'T00:00:00Z'); limite.setUTCDate(limite.getUTCDate()-7);
+  const corte = limite.toISOString().slice(0,10);
+  const unicos = (filas, excluir = new Set()) => { vistos.clear(); return filas.filter(e=>{const k=normal(e);if(excluir.has(k)||vistos.has(k))return false;vistos.add(k);return true;}); };
+  const respondidos = new Set(lista.filter(e=>e.r || e.graduado || (e.s.invitado && e.s.invitado>corte)).map(normal).filter(Boolean));
+  return {nuevos:unicos(elegibles.filter(e => !e.s.invitado), usados),
+    recordar:unicos(elegibles.filter(e => e.s.invitado && e.s.invitado <= corte).sort((a,b) => a.s.invitado.localeCompare(b.s.invitado)),respondidos),
     respondieron:lista.filter(e => !!e.r), graduados:lista.filter(e => e.graduado && !e.r)};
 }
 export function destinatariosVigentes(lista, ids, grupo, direccion, dia = hoy()) {
