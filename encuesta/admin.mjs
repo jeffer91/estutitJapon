@@ -195,6 +195,11 @@ function indicadoresReq(e) {
   return h('div',{class:'req-ind-wrap'},h('div',{class:'req-ind-grid'},estados.map(x=>x.nodo)),h('small',{class:'req-ind-total'},estados.filter(x=>x.clase==='si').length+'/'+estados.length+' verificados'));
 }
 const leyendaReq = () => h('div',{class:'req-leyenda'},REQ_IND.map(([,s,n])=>h('span',{},h('b',{},s), ' '+n)),h('span',{},' · Verde: cumplido · Rojo: pendiente · Gris: sin verificar · Amarillo: diferencia'));
+function accionCompacta(b, simbolo, tipo) {
+  if(!b)return b;
+  const nombre=b.textContent; b.title=nombre; b.setAttribute('aria-label',nombre);
+  b.classList.add('accion-icono','accion-'+tipo); b.textContent=simbolo; return b;
+}
 function botonEnviadoManual(e) {
   if(e.r || e.graduado || e.s.respondioCorreo || (e.s.invitado && !e.s.correoPreparado)) return false;
   return h('button',{type:'button',class:'enlace',onclick:ev=>{
@@ -509,7 +514,7 @@ function verCorreos(l) {
         h('div',{},h('span',{class:e.r?'estado-si':'estado-no'},e.r?'Respondió':'No ha respondido'),e.fechaRespuesta&&h('small',{class:'f-linea'},e.fechaRespuesta)),
         h('div',{class:'correo-diagnostico'},h('b',{},d.etapa),d.modalidad&&h('small',{class:'f-linea'},d.modalidad),d.recuperacion&&h('small',{class:'f-linea'},d.recuperacion)),
         indicadoresReq(e),
-        direccion(e)||'Sin correo',h('div',{},e.s.correoPreparado?'Preparado':e.s.invitado||'Nunca',e.s.invitado&&h('small',{class:'f-linea'},(e.s.invitaciones||1)+' envío(s)')),puede?h('div',{class:'f-acciones-fila'},ver(e),botonEnviadoManual(e),botonRespuestaCorreo(e),grupo!=='preparados'&&h('button',{type:'button',class:'enlace',onclick:()=>abrir([e.cedula],'uno')},'Abrir')):h('div',{class:'f-acciones-fila'},h('span',{class:'nota'},'No enviar'),botonEnviadoManual(e),botonRespuestaCorreo(e),botonBorrarEncuesta(e))];
+        direccion(e)||'Sin correo',h('div',{},e.s.correoPreparado?'Preparado':e.s.invitado||'Nunca',e.s.invitado&&h('small',{class:'f-linea'},(e.s.invitaciones||1)+' envío(s)')),puede?h('div',{class:'f-acciones-fila'},accionCompacta(ver(e),'◉','ver'),accionCompacta(grupo!=='preparados'&&h('button',{type:'button',class:'enlace',onclick:()=>abrir([e.cedula],'uno')},'Abrir'),'✉','abrir'),accionCompacta(botonEnviadoManual(e),'✓','enviado'),accionCompacta(botonRespuestaCorreo(e),'↩','respuesta')):h('div',{class:'f-acciones-fila'},accionCompacta(botonEnviadoManual(e),'✓','enviado'),accionCompacta(botonRespuestaCorreo(e),e.s.respondioCorreo?'↶':'↩','respuesta'),accionCompacta(botonBorrarEncuesta(e),'×','borrar'))];
     }).map(f=>consultando?f.slice(1):f);
     const headers=['Cédula','Estudiante','Encuesta','Etapa / modalidad','Requisitos','Correo','Última invitación','Acciones'];
     lugar.replaceChildren(tabla(consultando?headers:['Enviar',...headers],filas));
