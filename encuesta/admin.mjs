@@ -448,7 +448,7 @@ function verCorreos(l) {
     const n = sel().length, m = marcaSel().length;
     abrirB.textContent = correo.modo === 'uno' ? `Abrir ${n} ${n === 1 ? 'correo' : 'correos'} en Outlook` : `Abrir un correo para ${n} en Outlook`;
     marcar.textContent = `Ya envié: marcar ${m}`;
-    abrirB.disabled = copiar.disabled = bloqueado || !n || grupo==='preparados'; marcar.disabled = bloqueado || !m; siguiente.disabled=bloqueado || consultando || grupo==='preparados';
+    abrirB.disabled = copiar.disabled = bloqueado || !n || grupo==='preparados'; marcar.disabled = bloqueado || !m; siguiente.disabled=bloqueado || consultando;
   };
   const siguiente = h('button',{type:'button',class:'secundario',onclick:()=>abrir([],correo.modo,true)},'Abrir siguientes 10');
   
@@ -478,7 +478,7 @@ function verCorreos(l) {
       if(avanzar){
         await traer();
         if(api!==a || correo.cual!==cual || correo.grupo!==grupo || seccion!=='correos')throw new Error('La vista cambió.');
-        v=(gruposCorreo(lista,direccion)[grupo]||[]).filter(e=>!abiertos.has(e.cedula)).slice(0,LOTE_CORREO);
+        v=(gruposCorreo(lista,direccion)[grupo==='preparados'?'nuevos':grupo]||[]).filter(e=>!abiertos.has(e.cedula)).slice(0,LOTE_CORREO);
         solicitados=v.map(e=>e.cedula);
         if(modo==='uno'){const reservadas=[...ventanas.values()];ventanas.clear();reservadas.forEach((w,i)=>{if(v[i])ventanas.set(v[i].cedula,w);else w.close();});}
       }else v=(await vigentes(solicitados)).filter(e=>!abiertos.has(e.cedula));
@@ -497,7 +497,7 @@ function verCorreos(l) {
       }
       cerrar();
       if(avanzar && n>0){await traer();correo.grupo='preparados';paginaCorreo=0;mostrar();aviso(document.getElementById('general'),n+' correos abiertos. Confirma únicamente los enviados en Preparados.');return;}
-      if(n===0){mostrar();aviso(document.getElementById('general'),'Cola actualizada: se muestran los siguientes estudiantes elegibles.');return;}
+      if(n===0){aviso(msg,v.length?'El navegador bloqueó las ventanas de Outlook. Permite ventanas emergentes para este sitio y vuelve a intentar.':'No quedan destinatarios elegibles en este grupo.','error');return;}
       aviso(msg, `${n} destinatarios preparados. ${solicitados.length-v.length} excluidos por respuesta, graduación o cambio de invitación.${v.length>n?' Algunas ventanas fueron bloqueadas.':''} Revisa y envía en Outlook; marca únicamente los enviados.`, v.length>n?'error':'');
 
     } catch(e) { cerrar(); aviso(msg,'No se abrieron nuevas invitaciones: '+error(e),'error'); }
@@ -525,7 +525,7 @@ function verCorreos(l) {
         h('div',{},h('span',{class:e.r?'estado-si':'estado-no'},e.r?'Respondió':'No ha respondido'),e.fechaRespuesta&&h('small',{class:'f-linea'},e.fechaRespuesta)),
         h('div',{class:'correo-diagnostico'},h('b',{},d.etapa),d.modalidad&&h('small',{class:'f-linea'},d.modalidad),d.recuperacion&&h('small',{class:'f-linea'},d.recuperacion)),
         indicadoresReq(e),
-        direccion(e)||'Sin correo',h('div',{},e.s.correoPreparado?'Preparado':e.s.invitado||'Nunca',e.s.invitado&&h('small',{class:'f-linea'},(e.s.invitaciones||1)+' envío(s)')),puede?h('div',{class:'f-acciones-fila'},accionCompacta(ver(e),'◉','ver'),accionCompacta(grupo!=='preparados'&&h('button',{type:'button',class:'enlace',onclick:()=>abrir([e.cedula],'uno')},'Abrir'),'✉','abrir'),accionCompacta(botonEnviadoManual(e),'✓','enviado'),accionCompacta(botonRespuestaCorreo(e),'↩','respuesta')):h('div',{class:'f-acciones-fila'},accionCompacta(botonEnviadoManual(e),'✓','enviado'),accionCompacta(botonRespuestaCorreo(e),e.s.respondioCorreo?'↶':'↩','respuesta'),accionCompacta(botonBorrarEncuesta(e),'×','borrar'))];
+        direccion(e)||'Sin correo',h('div',{},e.s.correoPreparado?'Preparado':e.s.invitado||'Nunca',e.s.invitado&&h('small',{class:'f-linea'},(e.s.invitaciones||1)+' envío(s)')),puede?h('div',{class:'f-acciones-fila'},accionCompacta(ver(e),'◉','ver'),accionCompacta(h('button',{type:'button',class:'enlace',onclick:()=>{if(grupo==='preparados'){if(confirm('¿Reabrir este correo preparado? Comprueba que no lo hayas enviado antes.'))window.open(enlaceDe(e),'_blank');}else abrir([e.cedula],'uno');}},grupo==='preparados'?'Reabrir correo preparado':'Abrir'),'✉','abrir'),accionCompacta(botonEnviadoManual(e),'✓','enviado'),accionCompacta(botonRespuestaCorreo(e),'↩','respuesta')):h('div',{class:'f-acciones-fila'},accionCompacta(botonEnviadoManual(e),'✓','enviado'),accionCompacta(botonRespuestaCorreo(e),e.s.respondioCorreo?'↶':'↩','respuesta'),accionCompacta(botonBorrarEncuesta(e),'×','borrar'))];
     }).map(f=>consultando?f.slice(1):f);
     const headers=['Cédula','Estudiante','Encuesta','Etapa / modalidad','Requisitos','Correo','Última invitación','Acciones'];
     lugar.replaceChildren(tabla(consultando?headers:['Enviar',...headers],filas));
