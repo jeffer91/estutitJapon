@@ -106,3 +106,49 @@ pre{background:#f6f5fa;border:1px solid var(--linea);border-radius:8px;padding:1
   .estudiante .panel{padding:14px;gap:10px}
   .estudiante .ayuda{padding:12px 14px;gap:8px}
 }
+
+
+/* Administración compacta: filtros desplegables y correo sin ocupar toda la pantalla. */
+.admin>header{padding:8px max(4vw,16px)}
+.admin>header img{width:174px}
+.admin main{padding-top:14px}
+.admin #vista>h1{font-size:clamp(1.35rem,3vw,1.85rem)}
+.admin nav{margin:9px 0 6px}
+.admin nav button{min-height:38px;padding:7px 12px;font-size:.88rem}
+.admin .filtros-compactos,.admin .correo-compacto,.admin .correo-lista{padding:12px 14px;margin:10px 0;gap:8px;border-radius:10px}
+.admin .filtros-principales,.admin .correo-opciones{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr);gap:10px;align-items:start}
+.admin .filtros-campos,.admin .correo-firma-campos{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 10px;align-items:start}
+.admin .filtros-compactos .campo,.admin .correo-compacto .campo{font-size:.82rem;gap:3px;align-content:start}
+.admin .filtros-compactos .campo>span,.admin .correo-compacto .campo>span{line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.admin .filtros-compactos input:not([type=checkbox]),.admin .filtros-compactos select,.admin .correo-compacto input,.admin .correo-compacto select{min-height:36px;padding:6px 8px;font-size:.85rem;border-radius:6px}
+.admin .filtros-pie{display:flex;align-items:flex-start;flex-wrap:wrap;gap:6px 14px}
+.admin .filtros-avanzados{flex:1 1 auto;min-width:0}
+.admin .filtros-avanzados[open]{flex-basis:100%}
+.admin .filtros-resumen{display:flex;align-items:center;gap:12px;justify-content:flex-end;margin-left:auto;flex-wrap:wrap}
+.admin .filtros-resumen .enlace{min-height:28px;padding:3px 0;font-size:.82rem}
+.admin .filtros-grupos{display:grid;gap:5px;margin-top:5px}
+.admin .filtro-grupo{border:1px solid var(--linea);border-radius:6px;padding:4px 9px}
+.admin .filtro-grupo>.rejilla{margin:5px 0 4px}
+.admin .filtros-compactos summary,.admin .correo-firma summary{padding:5px 0;font-size:.86rem}
+.admin .filtros-campos>.marca{align-self:end;font-size:.82rem}
+.admin .correo-cabecera{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 16px}
+.admin .correo-compacto h2,.admin .correo-lista h2{font-size:1.12rem}
+.admin .correo-cabecera .resumen{display:flex;gap:6px 16px;align-items:center;font-size:.82rem;flex-wrap:wrap}
+.admin .correo-cabecera .resumen li{display:flex;align-items:baseline;gap:5px}
+.admin .correo-cabecera .resumen b{font-size:1.12rem;line-height:1.1;color:var(--morado)}
+.admin .correo-firma{border-top:1px solid var(--linea);padding-top:2px}
+.admin .correo-firma>.rejilla{margin-top:5px}
+.admin .correo-firma .acciones{margin-top:7px}
+.admin .correo-firma button,.admin .correo-lista .acciones button{min-height:36px;padding:6px 12px;font-size:.86rem}
+.admin .correo-lista th,.admin .correo-lista td{padding:6px 10px 6px 0;font-size:.84rem}
+@media(max-width:880px){
+  .admin .filtros-campos,.admin .correo-firma-campos{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:600px){
+  .admin .filtros-principales,.admin .correo-opciones{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .admin .filtros-principales>.campo:first-child,.admin .correo-opciones>.campo:last-child{grid-column:1/-1}
+  .admin .filtros-compactos,.admin .correo-compacto,.admin .correo-lista{padding:10px}
+  .admin .filtros-pie{gap:2px 8px}
+  .admin .filtros-resumen{gap:7px}
+}
+@media(max-width:350px){.admin .filtros-principales,.admin .correo-opciones,.admin .filtros-campos,.admin .correo-firma-campos{grid-template-columns:minmax(0,1fr)}}
