@@ -404,7 +404,7 @@ function verNovedades() {
   rotulos();
   return h('section', {class: 'panel'}, h('h2', {}, 'Novedades de cédula'), h('p', {}, 'Se detectan al importar: cédulas incompletas, mal escritas o asignadas a dos personas. Cuando vuelvas a subir el Excel corregido, pasan solas a «Corregidas». Los pasaportes con letras y números se aceptan solos; si el documento extranjero tiene solo números, pulsa «Es extranjero».'),
     h('div', {class: 'acciones', role: 'group', 'aria-label': 'Estado'}, Object.entries(E).map(([k, t]) => h('button', {type: 'button', class: k === verEstado ? '' : 'secundario', 'aria-pressed': String(k === verEstado), onclick: () => { verEstado = k; contenido(); }}, `${t} (${entero(deEstado(k).length)})`))),
-    verEstado === 'pendiente' && visibles.length > 0 && [h('div', {class: 'rejilla'}, campo('Correo de quien corrige', correoC), campo('Nombre para el saludo (opcional)', nombreC)), h('div', {class: 'acciones'}, abrirB, marcar, copiar)], msg,
+    verEstado === 'pendiente' && visibles.length > 0 && [h('div', {class: 'rejilla'}, campo('Correo de quien corrige', correoC), campo('Nombre para el saludo (opcional)', nombreC)), h('div', {class: 'acciones'}, abrirB, marcar, siguiente, copiar)], msg,
     visibles.length ? tabla([verEstado === 'pendiente' ? 'Incluir' : 'Fecha', 'Estudiante', 'Cédula registrada', 'Carrera', 'Novedad', 'Origen', ''], visibles.map(x => [
       verEstado === 'pendiente' ? h('input', {type: 'checkbox', class: 'casilla', checked: elegidas.has(x.id), 'aria-label': `Incluir a ${x.apellidos} ${x.nombres}`, onchange: ev => { if (ev.target.checked) elegidas.add(x.id); else elegidas.delete(x.id); rotulos(); }}) : x.fecha,
       propio(`${x.apellidos} ${x.nombres}`), x.cedula || 'Sin dato', x.carrera, x.motivo, h('span', {class: 'nombre-archivo'}, x.origen), verEstado === 'corregida' ? cambiar(x, 'pendiente', 'Reabrir') : h('div', {class: 'f-acciones-fila'}, cambiar(x, 'corregida', 'Marcar corregida'), puedeSerExtranjero(x) && extranjero(x))]))
@@ -443,13 +443,15 @@ function verCorreos(l) {
   const recarga = k => ev => { correo[k] = ev.target.value; paginaCorreo=0; contenido(); };
   const enlaceDe = e => enlaceOutlook({to: direccion(e), subject: correo.asunto, body: mensajePara(e)});
   const abrirB = h('button', {type:'button'}), marcar = h('button',{type:'button',class:'secundario'}), copiar = h('button',{type:'button',class:'secundario'},'Copiar direcciones');
-  const marcaSel = () => ids.filter(id=>elegidos.has(id)||abiertos.has(id)).map(id=>actuales.get(id)).filter(e=>e&&(abiertos.has(e.cedula)||e.s.correoPreparado));
+  const marcaSel = () => ids.filter(id=>elegidos.has(id)).map(id=>actuales.get(id)).filter(e=>e&&(abiertos.has(e.cedula)||e.s.correoPreparado));
   const rotulos = () => {
     const n = sel().length, m = marcaSel().length;
     abrirB.textContent = correo.modo === 'uno' ? `Abrir ${n} ${n === 1 ? 'correo' : 'correos'} en Outlook` : `Abrir un correo para ${n} en Outlook`;
     marcar.textContent = `Ya envié: marcar ${m}`;
     abrirB.disabled = copiar.disabled = bloqueado || !n || grupo==='preparados'; marcar.disabled = bloqueado || !m;
   };
+  const siguiente = h('button',{type:'button',class:'secundario',onclick:()=>ocupado(siguiente,msg,async()=>{await traer();paginaCorreo=0;mostrar();},x=>error(x))},'Siguientes 10');
+  
   const validarFirma = () => true;
   const vigentes = async solicitados => {
     const a = api;
@@ -487,6 +489,7 @@ function verCorreos(l) {
         if (w && v.length) { w.location.replace(enlaceOutlook({bcc:v.map(direccion).join(','),subject:correo.asunto,body:mensajePara('')})); v.forEach(e=>abiertos.add(e.cedula)); ventanas.delete('grupo'); n=v.length; }
       }
       cerrar();
+      if(n===0){mostrar();aviso(document.getElementById('general'),'Cola actualizada: se muestran los siguientes estudiantes elegibles.');return;}
       aviso(msg, `${n} destinatarios preparados. ${solicitados.length-v.length} excluidos por respuesta, graduación o cambio de invitación.${v.length>n?' Algunas ventanas fueron bloqueadas.':''} Revisa y envía en Outlook; marca únicamente los enviados.`, v.length>n?'error':'');
 
     } catch(e) { cerrar(); aviso(msg,'No se abrieron nuevas invitaciones: '+error(e),'error'); }
@@ -527,7 +530,7 @@ function verCorreos(l) {
     h('div',{class:'rejilla correo-opciones'},selectorGrupo,campo('Correo',selector({onchange:recarga('cual')},[['correoInstitucional','Institucional'],['correoPersonal','Personal']],null,correo.cual)),!consultando&&campo('Forma de envío',selector({onchange:recarga('modo')},[['uno','Un correo por estudiante'],['grupo','Un solo correo en copia oculta']],null,correo.modo))),
     h('div',{class:'acciones'},estadoConexion,h('button',{type:'button',class:'enlace',onclick:actualizarCorreo},'Actualizar datos'))),
     h('section',{class:'panel correo-lista'},h('h2',{},consultando?`${entero(cola.length)} estudiantes · solo consulta`:lote.length?`Siguiente grupo: ${lote.length} de ${entero(cola.length)}`:'No hay correos pendientes'),
-      lote.length?[!consultando&&h('div',{class:'acciones'},abrirB,marcar,correo.modo==='grupo'&&copiar),msg,marcaMsg,muestra,leyendaReq(),lugar,
+      lote.length?[!consultando&&h('div',{class:'acciones'},abrirB,marcar,siguiente,correo.modo==='grupo'&&copiar),msg,marcaMsg,muestra,leyendaReq(),lugar,
       consultando&&paginas>1&&h('div',{class:'acciones'},h('button',{class:'secundario',disabled:paginaCorreo===0,onclick:()=>{paginaCorreo--;contenido();}},'Anterior'),h('span',{},`Página ${paginaCorreo+1} de ${paginas}`),h('button',{class:'secundario',disabled:paginaCorreo===paginas-1,onclick:()=>{paginaCorreo++;contenido();}},'Siguiente'))]:h('p',{},'No hay estudiantes en este grupo con los filtros actuales.'))];
 }
 
