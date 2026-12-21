@@ -258,8 +258,8 @@ test('encuesta 23: panel, filtros, exportación y prioridad del estado administr
 
 import {gruposCorreo, destinatariosVigentes, diagnosticoCorreo} from '../encuesta/correo-seguimiento.mjs';
 test('correos: excluye respuestas recibidas, graduados y recordatorios del mismo día al verificar de nuevo', () => {
-  const e = (cedula, r, graduado, invitado) => ({cedula,r,graduado,s:{invitado},correo:'prueba@example.com'});
-  const a=e('a',null,false,''), b=e('b',null,false,'2026-12-20'), c=e('c',{},false,''), d=e('d',null,true,''), f=e('f',null,false,'2026-12-21');
+  const e = (cedula, r, graduado, invitado) => ({cedula,r,graduado,s:{invitado},correo:cedula+'@example.com'});
+  const a=e('a',null,false,''), b=e('b',null,false,'2026-12-14'), c=e('c',{},false,''), d=e('d',null,true,''), f=e('f',null,false,'2026-12-21');
   const direccion=e=>e.correo, lista=[a,b,c,d,f], g=gruposCorreo(lista,direccion,'2026-12-21');
   assert.deepEqual(g.nuevos.map(e=>e.cedula),['a']); assert.deepEqual(g.recordar.map(e=>e.cedula),['b']); assert.deepEqual(g.respondieron.map(e=>e.cedula),['c']); assert.deepEqual(g.graduados.map(e=>e.cedula),['d']);
   assert.deepEqual(destinatariosVigentes([{...a,r:{estado:1}},b,c,d,f],['a','b','c','d'],'nuevos',direccion,'2026-12-21'),[]);
@@ -271,3 +271,5 @@ test('correos: diagnóstico separa requisitos institucionales, desconocidos y de
   const d=diagnosticoCorreo(unir(datos)[0]);
   assert.ok(d.cumplidos.includes('Malla curricular')); assert.ok(d.pendientes.some(x=>x.includes('100 de 240'))); assert.ok(d.desconocidos.includes('Vinculación')); assert.ok(d.diferencias.includes('Prácticas')); assert.ok(d.declarados.includes('Inglés: Pendiente')); assert.equal(d.etapa,K.ETAPAS_MODALIDAD['Examen complexivo'].fecha);
 });
+
+test('correos: bloquea duplicados, preparados, respuestas directas y recordatorios prematuros',()=>{const e=(cedula,correo,s={})=>({cedula,correo,s,r:null,graduado:false});const a=e('a','a@x.ec',{respondioCorreo:'2026-12-21'}),b=e('b','A@x.ec'),c=e('c','c@x.ec',{correoPreparado:'2026-12-21'}),d=e('d','d@x.ec',{invitado:'2026-12-20'}),f=e('f','f@x.ec'),g=e('g','F@x.ec');const q=gruposCorreo([a,b,c,d,f,g],e=>e.correo,'2026-12-21');assert.deepEqual(q.nuevos.map(e=>e.cedula),['f']);assert.deepEqual(q.recordar,[]);assert.deepEqual(q.preparados.map(e=>e.cedula),['c']);assert.deepEqual(q.correoRespondido.map(e=>e.cedula),['a']);});
