@@ -23,7 +23,7 @@ async function publicar(...huellas) {
 const negado = f => assert.rejects(f, e => { assert.equal(e.code, 'permission-denied'); return true; });
 const ref = (...x) => fs.doc(db, ...x), lista = (n, ...x) => fs.getDocs(fs.query(fs.collection(db, ...x), fs.limit(n)));
 const cedula = i => '17' + String(i).padStart(8, '0');
-const alumnos = Array.from({length: 40}, (_, i) => ({cedula: cedula(i), nombres: 'Ana ' + i, apellidos: 'Paz', carrera: 'Software', periodo: '', sede: '', correoInstitucional: '', correoPersonal: 'privado@x.ec', telefono: '0991234567'}));
+const alumnos = Array.from({length: 40}, (_, i) => ({cedula: cedula(i), nombres: 'Ana ' + i, apellidos: 'Paz', carrera: 'Software', periodo: '', sede: '', correoInstitucional: '', correoPersonal: i===3?'privado@x.ec':`privado${i}@x.ec`, telefono: '0991234567'}));
 const respuesta = i => ({...VACIO, cedula: cedula(i), estado: 1, motivos: ['Biblioteca'], intencion: 'En 30 días'});
 const clave = c.generarClave(), nueva = c.generarClave();
 
@@ -119,6 +119,12 @@ test('recorrido completo con las reglas reales', async t => {
     assert.equal(r.find(x=>!x.graduadoDeclarado).tramitePendiente,'firma');
     const matriz=unir(d); assert.equal(destinatariosVigentes(matriz,destinatarios,'nuevos',direccion).length,0);
     assert.ok(destinatarios.every(id=>gruposCorreo(matriz,direccion).respondieron.some(e=>e.cedula===id)));
+    await n.guardarSeguimiento(cedula(35),{respondioCorreo:new Date().toISOString()},'Respuesta directa');
+    await n.guardarSeguimiento(cedula(34),{correoPreparado:new Date().toISOString()},'Preparado');
+    const control=unir(await n.sincronizar(null));
+    assert.equal(destinatariosVigentes(control,[cedula(34),cedula(35)],'nuevos',direccion).length,0);
+    assert.ok(gruposCorreo(control,direccion).preparados.some(e=>e.cedula===cedula(34)));
+    assert.ok(gruposCorreo(control,direccion).correoRespondido.some(e=>e.cedula===cedula(35)));
     await n.restablecerEncuesta(cedula(37), d);
     const actualizado = await n.sincronizar(d);
     assert.ok(actualizado.perfiles[cedula(37)]);
