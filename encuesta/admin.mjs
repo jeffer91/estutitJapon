@@ -5,7 +5,7 @@ import {CURSOS, EJES, ESTADO_CURSO, leerMatriz, sumar} from './matriz.mjs?v=23';
 import {TIPOS, SITUACION, tipoArchivo, leerMatriculas, matriculasDe, leerIes, leerDocentes, igualPlano} from './archivos.mjs?v=23';
 import {DOCS, FILTRO_DOCS, leerMatrizTitulacion, porAgregarDe, revisionesDe, soloTramite} from './titulacion.mjs?v=23';
 import {loQueFalta, textoPendientes, componer, consta, difiere, textoProceso, enTexto, enHtml} from './mensaje.mjs?v=23';
-import {gruposCorreo, destinatariosVigentes, diagnosticoCorreo} from './correo-seguimiento.mjs?v=32';
+import {gruposCorreo, destinatariosVigentes, diagnosticoCorreo} from './correo-seguimiento.mjs?v=33';
 import {vistaIndicadores} from './vista-indicadores.mjs?v=23';
 import {PERIODO_ACTUAL} from './config.js';
 import {validarImportacion, filaEncabezado, CAMPOS, NIVEL_TITULACION, NIVEL_LISTA, cuenta} from './validar-importacion.mjs?v=23';
@@ -419,12 +419,12 @@ function verCorreos(l) {
   const recarga = k => ev => { correo[k] = ev.target.value; paginaCorreo=0; contenido(); };
   const enlaceDe = e => enlaceOutlook({to: direccion(e), subject: correo.asunto, body: mensajePara(e)});
   const abrirB = h('button', {type:'button'}), marcar = h('button',{type:'button',class:'secundario'}), copiar = h('button',{type:'button',class:'secundario'},'Copiar direcciones');
-  const marcaSel = () => sel().filter(e=>abiertos.has(e.cedula));
+  const marcaSel = () => sel().filter(e=>abiertos.has(e.cedula)||e.s.correoPreparado);
   const rotulos = () => {
     const n = sel().length, m = marcaSel().length;
     abrirB.textContent = correo.modo === 'uno' ? `Abrir ${n} ${n === 1 ? 'correo' : 'correos'} en Outlook` : `Abrir un correo para ${n} en Outlook`;
     marcar.textContent = `Ya envié: marcar ${m}`;
-    abrirB.disabled = copiar.disabled = bloqueado || !n; marcar.disabled = bloqueado || !m;
+    abrirB.disabled = copiar.disabled = bloqueado || !n || grupo==='preparados'; marcar.disabled = bloqueado || !m;
   };
   const validarFirma = () => true;
   const vigentes = async solicitados => {
@@ -449,6 +449,7 @@ function verCorreos(l) {
     try {
       aviso(msg,'Comprobando respuestas en Firebase antes de abrir Outlook…');
       const v = (await vigentes(solicitados)).filter(e=>!abiertos.has(e.cedula));
+      for(const e of v){if(!(modo==='uno'?ventanas.has(e.cedula):ventanas.has('grupo')))continue; datos.seguimiento[e.cedula]=await api.guardarSeguimiento(e.cedula,{correoPreparado:new Date().toISOString()},'Invitación preparada en Outlook; pendiente de confirmar'); e.s=datos.seguimiento[e.cedula];} guardarCopia(clave,datos);
       if (correo.cual !== cual || api !== a) throw new Error('Cambió el correo seleccionado. Inténtalo de nuevo.');
       let n=0;
       if (modo === 'uno') {
@@ -471,7 +472,7 @@ function verCorreos(l) {
   copiar.onclick = async () => { if(bloqueado) return; bloqueado=true;rotulos(); try { const v=await vigentes(sel().map(e=>e.cedula)); if(v.length){await navigator.clipboard.writeText(v.map(direccion).join('; '));aviso(msg,`${v.length} direcciones verificadas y copiadas.`);} else aviso(msg,'No quedan direcciones elegibles.'); } catch(e){aviso(msg,error(e),'error');} finally {bloqueado=false;rotulos();} };
   marcar.onclick = () => ocupado(marcar,marcaMsg,async()=>{
     const x=marcaSel(); if(!confirm('¿Confirmas que enviaste realmente los '+x.length+' correos seleccionados en Outlook?')) return; let n=0; // solo borradores abiertos y seleccionados por el operador
-    try { for(const e of x){datos.seguimiento[e.cedula]=await api.guardarSeguimiento(e.cedula,{invitado:K.hoy(),ultimoContacto:K.hoy(),invitadoFechaHora:new Date().toISOString(),invitaciones:(Number(e.s.invitaciones)|| (e.s.invitado?1:0))+1},grupo==='nuevos'?'Se envió por correo lo que le falta y la invitación a la encuesta':'Se envió por correo un recordatorio de la encuesta');n++;contarReposo();} }
+    try { for(const e of x){datos.seguimiento[e.cedula]=await api.guardarSeguimiento(e.cedula,{correoPreparado:null,invitado:K.hoy(),ultimoContacto:K.hoy(),invitadoFechaHora:new Date().toISOString(),invitaciones:(Number(e.s.invitaciones)|| (e.s.invitado?1:0))+1},grupo==='nuevos'?'Se envió por correo lo que le falta y la invitación a la encuesta':'Se envió por correo un recordatorio de la encuesta');n++;contarReposo();} }
     catch(e){throw new Error(`${error(e)} Se marcaron ${n} de ${x.length}.`);} finally {lista=enTitulacion();guardarCopia(clave,datos);}
     mostrar();aviso(document.getElementById('general'),`${n} marcados como enviados.`);
   },e=>e.message).then(rotulos);
@@ -489,16 +490,16 @@ function verCorreos(l) {
         h('div',{},h('span',{class:e.r?'estado-si':'estado-no'},e.r?'Respondió':'No ha respondido'),e.fechaRespuesta&&h('small',{class:'f-linea'},e.fechaRespuesta)),
         h('div',{class:'correo-diagnostico'},h('b',{},d.etapa),d.modalidad&&h('small',{class:'f-linea'},d.modalidad),d.recuperacion&&h('small',{class:'f-linea'},d.recuperacion)),
         indicadoresReq(e),
-        direccion(e)||'Sin correo',h('div',{},e.s.invitado||'Nunca',e.s.invitado&&h('small',{class:'f-linea'},(e.s.invitaciones||1)+' envío(s)')),puede?h('div',{class:'f-acciones-fila'},ver(e),h('button',{type:'button',class:'enlace',onclick:()=>abrir([e.cedula],'uno')},'Abrir')):h('div',{class:'f-acciones-fila'},h('span',{class:'nota'},'No enviar'),botonBorrarEncuesta(e))];
+        direccion(e)||'Sin correo',h('div',{},e.s.correoPreparado?'Preparado':e.s.invitado||'Nunca',e.s.invitado&&h('small',{class:'f-linea'},(e.s.invitaciones||1)+' envío(s)')),puede?h('div',{class:'f-acciones-fila'},ver(e),grupo!=='preparados'&&h('button',{type:'button',class:'enlace',onclick:()=>abrir([e.cedula],'uno')},'Abrir')):h('div',{class:'f-acciones-fila'},h('span',{class:'nota'},'No enviar'),botonBorrarEncuesta(e))];
     }).map(f=>consultando?f.slice(1):f);
     const headers=['Cédula','Estudiante','Encuesta','Etapa / modalidad','Requisitos','Correo','Última invitación','Acciones'];
     lugar.replaceChildren(tabla(consultando?headers:['Enviar',...headers],filas));
   }
   pintarTabla();rotulos();
   const sinResponder=l.filter(e=>!e.r&&!e.graduado&&e.s.invitado).length;
-  const selectorGrupo=campo('A quiénes',selector({onchange:recarga('grupo')},[['nuevos','Todavía no invitados'],['recordar','Recordatorio: mínimo 7 días sin respuesta'],['respondieron','Respondieron · no enviar'],['graduados','Graduados sin respuesta · no enviar']],null,grupo));
+  const selectorGrupo=campo('A quiénes',selector({onchange:recarga('grupo')},[['nuevos','Todavía no invitados'],['preparados','Preparados · confirmar envío'],['recordar','Recordatorio: mínimo 7 días sin respuesta'],['respondieron','Respondieron · no enviar'],['graduados','Graduados sin respuesta · no enviar']],null,grupo));
   return [h('section',{class:'panel correo-compacto'},
-    h('div',{class:'correo-cabecera'},h('h2',{},'Escribir a los estudiantes'),h('ul',{class:'resumen'},[[grupos.nuevos.length,'Por invitar'],[sinResponder,'Invitados sin responder'],[grupos.respondieron.length,'Ya respondieron'],[grupos.graduados.length,'Graduados sin respuesta']].map(([n,t])=>h('li',{},h('b',{},entero(n)),t)))),
+    h('div',{class:'correo-cabecera'},h('h2',{},'Escribir a los estudiantes'),h('ul',{class:'resumen'},[[grupos.nuevos.length,'Por invitar'],[grupos.preparados.length,'Preparados por confirmar'],[sinResponder,'Invitados sin responder'],[grupos.respondieron.length,'Ya respondieron'],[grupos.graduados.length,'Graduados sin respuesta']].map(([n,t])=>h('li',{},h('b',{},entero(n)),t)))),
     h('div',{class:'rejilla correo-opciones'},selectorGrupo,campo('Correo',selector({onchange:recarga('cual')},[['correoInstitucional','Institucional'],['correoPersonal','Personal']],null,correo.cual)),!consultando&&campo('Forma de envío',selector({onchange:recarga('modo')},[['uno','Un correo por estudiante'],['grupo','Un solo correo en copia oculta']],null,correo.modo))),
     h('div',{class:'acciones'},estadoConexion,h('button',{type:'button',class:'enlace',onclick:actualizarCorreo},'Actualizar datos'))),
     h('section',{class:'panel correo-lista'},h('h2',{},consultando?`${entero(cola.length)} estudiantes · solo consulta`:lote.length?`Siguiente grupo: ${lote.length} de ${entero(cola.length)}`:'No hay correos pendientes'),
