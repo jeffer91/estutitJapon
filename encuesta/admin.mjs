@@ -181,13 +181,27 @@ const cumple = t => h('span', {class: 'cumple'}, '✓ ' + t);
 const inglesCorto = e => e.ingles.fase === 'completo' ? cumple('B1') : e.ingles.nivel || (e.ingles.cursa ? `Cursa ${e.ingles.cursa}` : e.ingles.fase === 'cero' ? 'Reprobado' : '');
 const ejesCorto = e => e.ejes.fase === 'completo' ? cumple('3 de 3') : e.ejes.fase === 'sin' ? '' : `${e.ejes.aprobados.length} de 3`;
 const horasCorto = x => !x ? '' : x.completa ? h('span', {class: 'cumple'}, '✓ Completa') : `${x.horas} de ${x.meta} h`;
+const REQ_IND = [['malla','MC','Malla curricular'],['practicas','PR','Prácticas preprofesionales'],['vinculacion','VS','Vinculación'],['ingles','IN','Inglés'],['ejes','ET','Ejes transversales'],['adeudar','ND','No adeudar'],['libro','DL','Donación del libro'],['carpeta','CG','Carpeta de graduación'],['titulacion','TI','Titulación']];
+function indicadoresReq(e) {
+  const estados = REQ_IND.map(([k, sigla, nombre]) => {
+    const oficial = k === 'adeudar' && e.matricula?.saldo ? 'pendiente' : consta(e,k);
+    const declarado = e.r?.requisitos?.[k];
+    const diferencia = difiere(e,k) || (!!oficial && !!declarado && !['na','desconoce'].includes(declarado) && (oficial === 'cumplido') !== (declarado === 'cumplido'));
+    const clase = diferencia ? 'revision' : oficial === 'cumplido' ? 'si' : ['pendiente','proceso'].includes(oficial) ? 'no' : 'sin';
+    const horas = ['practicas','vinculacion'].includes(k) && e[k] ? ' · '+e[k].horas+' de '+e[k].meta+' h' : '';
+    const detalle = nombre+': '+({si:'Cumplido',no:'Pendiente',sin:'Sin verificar',revision:'Diferencia por revisar'}[clase])+horas+(declarado ? ' · Declara: '+(K.ESTADOS_REQUISITO[declarado] || declarado) : '');
+    return {clase, nodo:h('span',{class:'req-ind '+clase,title:detalle,'aria-label':detalle,tabindex:0},sigla)};
+  });
+  return h('div',{class:'req-ind-wrap'},h('div',{class:'req-ind-grid'},estados.map(x=>x.nodo)),h('small',{class:'req-ind-total'},estados.filter(x=>x.clase==='si').length+'/'+estados.length+' verificados'));
+}
+const leyendaReq = () => h('div',{class:'req-leyenda'},REQ_IND.map(([,s,n])=>h('span',{},h('b',{},s), ' '+n)),h('span',{},' · Verde: cumplido · Rojo: pendiente · Gris: sin verificar · Amarillo: diferencia'));
 function verEstudiantes(l) {
   if (!lista.length) return vacio();
   if (!l.length) return h('section', {class: 'panel'}, h('p', {}, 'Ningún estudiante coincide con los filtros.'));
   const paginas = Math.ceil(l.length / POR_PAGINA); pagina = Math.min(pagina, paginas - 1);
   const ir = n => { pagina = n; contenido(); };
-  return h('section', {class: 'panel'}, tabla(['Cédula', 'Estudiante', 'Encuesta', 'Pendientes', 'Carrera', 'Nivel', 'Matrícula', 'Estado de titulación', 'Modalidad', 'Prácticas', 'Vinculación', 'Inglés', 'Ejes', 'Carpeta', 'Etapa', 'Espera', 'Próximo contacto', 'Responsable'], l.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA).map(e => [
-    e.documento || e.cedula, h('button', {class: 'enlace', onclick: () => ficha(e.cedula)}, e.nombre), e.r ? 'Respondió' : 'Sin responder', h('div', {class: 'col-pendientes'}, pendientesDe(e).some(x => !x.hecho) && h('b', {}, entero(pendientesDe(e).filter(x => !x.hecho).length)), h('button', {type: 'button', class: 'enlace', 'aria-label': 'Agregar pendiente a ' + propio(e.nombre), onclick: () => editarPendiente(e)}, '+ Agregar')), e.carrera, (e.nivel || '').replace('Nivel ', ''), e.situacion === 'sin' ? '' : SITUACION[e.situacion], e.estadoTexto, e.modalidad, horasCorto(e.practicas), horasCorto(e.vinculacion), inglesCorto(e), ejesCorto(e), e.s.carpeta ? 'Entregada' : 'Pendiente', K.RECUPERACION[e.recuperacion], e.espera ? `${e.espera.dias} días` : '', e.s.proximoContacto || '', e.s.responsable || ''])),
+  return h('section', {class: 'panel'}, leyendaReq(), tabla(['Cédula', 'Estudiante', 'Encuesta', 'Pendientes', 'Carrera', 'Nivel', 'Matrícula', 'Estado de titulación', 'Modalidad', 'Requisitos', 'Etapa', 'Espera', 'Próximo contacto', 'Responsable'], l.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA).map(e => [
+    e.documento || e.cedula, h('button', {class: 'enlace', onclick: () => ficha(e.cedula)}, e.nombre), e.r ? 'Respondió' : 'Sin responder', h('div', {class: 'col-pendientes'}, pendientesDe(e).some(x => !x.hecho) && h('b', {}, entero(pendientesDe(e).filter(x => !x.hecho).length)), h('button', {type: 'button', class: 'enlace', 'aria-label': 'Agregar pendiente a ' + propio(e.nombre), onclick: () => editarPendiente(e)}, '+ Agregar')), e.carrera, (e.nivel || '').replace('Nivel ', ''), e.situacion === 'sin' ? '' : SITUACION[e.situacion], e.estadoTexto, e.modalidad, indicadoresReq(e), K.RECUPERACION[e.recuperacion], e.espera ? `${e.espera.dias} días` : '', e.s.proximoContacto || '', e.s.responsable || ''])),
   paginas > 1 && h('div', {class: 'acciones'}, h('button', {class: 'secundario', disabled: !pagina, onclick: () => ir(pagina - 1)}, 'Anterior'), h('span', {}, `Página ${pagina + 1} de ${paginas}`), h('button', {class: 'secundario', disabled: pagina === paginas - 1, onclick: () => ir(pagina + 1)}, 'Siguiente')));
 }
 
@@ -229,7 +243,7 @@ function ficha(cedula) {
     Resumen: [pend.length > 0 && h('section', {class: 'f-pendientes'}, h('h3', {}, `Pendientes (${pend.length})`), h('ul', {}, pend.map(({x, f}) => h('li', {}, f.caja, h('div', {}, f.texto, x.limite && h('small', {}, x.limite < K.hoy() ? `Vencido: ${x.limite}` : `Hasta ${x.limite}`), f.msg))))), h('div', {class: 'f-columnas'},
       bloqueF('Contacto', dl([['Teléfono', telefonoLegible(e.telefono)], ['Correo institucional', e.correoInstitucional], ['Correo personal', e.correoPersonal]])),
       bloqueF('Datos académicos', dl([['Carrera', e.carrera], ['Sede', e.sede], ['Período académico', e.periodo], ['Nivel de inscripción', e.nivel], ['Matrícula', e.situacion === 'sin' ? '' : `${SITUACION[e.situacion]} (${e.periodoMatriz})`], ...(e.matricula ? [['Sección y coordinación', [e.matricula.seccion, e.matricula.coordinacion, e.matricula.paralelo && 'paralelo ' + e.matricula.paralelo].filter(Boolean).join(' · ')]] : []), ...(e.ies?.segunda || e.ies?.tercera ? [['Materias repetidas', [e.ies.segunda && `${e.ies.segunda} en segunda matrícula`, e.ies.tercera && `${e.ies.tercera} en tercera`].filter(Boolean).join(', ')]] : []), ['Niveles aprobados', niveles], ['Modalidad de titulación', e.modalidad]])),
-      bloqueF('Requisitos', dl([['Prácticas preprofesionales', horas(e.practicas)], ['Vinculación con la sociedad', horas(e.vinculacion)], ['Inglés (B1)', e.ingles.fase !== 'sin' && h('span', {}, e.ingles.fase === 'completo' ? cumple('B1 aprobado') : e.ingles.nivel ? `Aprobado hasta ${e.ingles.nivel}` : e.ingles.cursa ? '' : 'Reprobado', e.ingles.fase !== 'completo' && e.ingles.cursa && h('small', {class: 'f-linea'}, `Cursando ${e.ingles.cursa}`))],
+      bloqueF('Requisitos', indicadoresReq(e), dl([['Prácticas preprofesionales', horas(e.practicas)], ['Vinculación con la sociedad', horas(e.vinculacion)], ['Inglés (B1)', e.ingles.fase !== 'sin' && h('span', {}, e.ingles.fase === 'completo' ? cumple('B1 aprobado') : e.ingles.nivel ? `Aprobado hasta ${e.ingles.nivel}` : e.ingles.cursa ? '' : 'Reprobado', e.ingles.fase !== 'completo' && e.ingles.cursa && h('small', {class: 'f-linea'}, `Cursando ${e.ingles.cursa}`))],
         ['Ejes transversales', e.ejes.fase !== 'sin' && h('span', {}, EJES.map(k => { const x = e.cursos?.[k]?.e; return h('span', {class: 'f-linea' + (x === 'aprobado' ? ' cumple' : '')}, `${x === 'aprobado' ? '✓ ' : ''}${CURSOS[k]}${x === 'aprobado' ? '' : `: ${(ESTADO_CURSO[x] ?? 'sin dato').toLowerCase()}`}`); }))],
         ['Práctica laboral I y II', e.cursos?.practica && ESTADO_CURSO[e.cursos.practica.e]], ['Curso de titulación', e.titulacion && `${e.titulacion.nombre}: ${ESTADO_CURSO[e.titulacion.estado].toLowerCase()}`], ['Carpeta de graduación', s.carpeta ? h('span', {class: 'cumple'}, `✓ Entregada el ${s.carpeta}`) : 'Pendiente de entrega']])),
       e.revision && bloqueF('Revisión de titulación', dl([...(e.revision.faltan ? [['Documentos que faltan', e.revision.sinDocumentos ? 'No tiene documentos registrados' : e.revision.faltan.length ? h('span', {}, e.revision.faltan.map(k => h('span', {class: 'f-linea'}, DOCS[k] + (k === 'idiomas' && soloTramite(e) ? ' (B1 ya aprobado, falta entregarlo)' : '')))) : 'Ninguno anotado']] : []), ...[['Anotación original', e.revision.nota], ['Tutor', e.revision.tutor && propio(e.revision.tutor)], ['Tema', e.revision.tema], ['Individual o pareja', e.revision.grupo && propio(e.revision.grupo)], ['Docente calificador', e.revision.calificador && propio(e.revision.calificador)], ['Período de la matriz', e.revision.periodo]].filter(x => x[1])])),
@@ -467,7 +481,7 @@ function verCorreos(l) {
         e.documento || e.cedula, h('button',{class:'enlace',onclick:()=>ficha(e.cedula)},propio(e.nombre)),
         h('div',{},h('span',{class:e.r?'estado-si':'estado-no'},e.r?'Respondió':'No ha respondido'),e.fechaRespuesta&&h('small',{class:'f-linea'},e.fechaRespuesta)),
         h('div',{class:'correo-diagnostico'},h('b',{},d.etapa),d.modalidad&&h('small',{class:'f-linea'},d.modalidad),d.recuperacion&&h('small',{class:'f-linea'},d.recuperacion)),
-        h('div',{class:'correo-diagnostico'},detalle('Tiene',d.cumplidos,'estado-si'),detalle('Le falta',d.pendientes,'estado-no'),detalle('Sin verificar',d.desconocidos,'nota'),detalle('Declara',d.declarados,'nota'),detalle('Diferencia por revisar',d.diferencias,'estado-no')),
+        indicadoresReq(e),
         direccion(e)||'Sin correo',e.s.invitado||'Nunca',puede?h('div',{class:'f-acciones-fila'},ver(e),h('button',{type:'button',class:'enlace',onclick:()=>abrir([e.cedula],'uno')},'Abrir')):h('span',{class:'nota'},'No enviar')];
     }).map(f=>consultando?f.slice(1):f);
     const headers=['Cédula','Estudiante','Encuesta','Etapa / modalidad','Requisitos','Correo','Última invitación','Acciones'];
@@ -481,7 +495,7 @@ function verCorreos(l) {
     h('div',{class:'rejilla correo-opciones'},selectorGrupo,campo('Correo',selector({onchange:recarga('cual')},[['correoInstitucional','Institucional'],['correoPersonal','Personal']],null,correo.cual)),!consultando&&campo('Forma de envío',selector({onchange:recarga('modo')},[['uno','Un correo por estudiante'],['grupo','Un solo correo en copia oculta']],null,correo.modo))),
     h('div',{class:'acciones'},estadoConexion,h('button',{type:'button',class:'enlace',onclick:actualizarCorreo},'Actualizar datos'))),
     h('section',{class:'panel correo-lista'},h('h2',{},consultando?`${entero(cola.length)} estudiantes · solo consulta`:lote.length?`Siguiente grupo: ${lote.length} de ${entero(cola.length)}`:'No hay correos pendientes'),
-      lote.length?[!consultando&&h('div',{class:'acciones'},abrirB,marcar,correo.modo==='grupo'&&copiar),msg,marcaMsg,muestra,lugar,
+      lote.length?[!consultando&&h('div',{class:'acciones'},abrirB,marcar,correo.modo==='grupo'&&copiar),msg,marcaMsg,muestra,leyendaReq(),lugar,
       consultando&&paginas>1&&h('div',{class:'acciones'},h('button',{class:'secundario',disabled:paginaCorreo===0,onclick:()=>{paginaCorreo--;contenido();}},'Anterior'),h('span',{},`Página ${paginaCorreo+1} de ${paginas}`),h('button',{class:'secundario',disabled:paginaCorreo===paginas-1,onclick:()=>{paginaCorreo++;contenido();}},'Siguiente'))]:h('p',{},'No hay estudiantes en este grupo con los filtros actuales.'))];
 }
 
