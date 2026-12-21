@@ -448,9 +448,9 @@ function verCorreos(l) {
     const n = sel().length, m = marcaSel().length;
     abrirB.textContent = correo.modo === 'uno' ? `Abrir ${n} ${n === 1 ? 'correo' : 'correos'} en Outlook` : `Abrir un correo para ${n} en Outlook`;
     marcar.textContent = `Ya envié: marcar ${m}`;
-    abrirB.disabled = copiar.disabled = bloqueado || !n || grupo==='preparados'; marcar.disabled = bloqueado || !m;
+    abrirB.disabled = copiar.disabled = bloqueado || !n || grupo==='preparados'; marcar.disabled = bloqueado || !m; siguiente.disabled=bloqueado || consultando || grupo==='preparados';
   };
-  const siguiente = h('button',{type:'button',class:'secundario',onclick:()=>ocupado(siguiente,msg,async()=>{await traer();paginaCorreo=0;mostrar();},x=>error(x))},'Siguientes 10');
+  const siguiente = h('button',{type:'button',class:'secundario',onclick:()=>abrir([],correo.modo,true)},'Abrir siguientes 10');
   
   const validarFirma = () => true;
   const vigentes = async solicitados => {
@@ -464,17 +464,24 @@ function verCorreos(l) {
     pintarTabla(); rotulos();
     return destinatariosVigentes(lista,solicitados,grupo,direccion);
   };
-  const abrir = async (solicitados, modo) => {
-    if (bloqueado || !solicitados.length || !validarFirma()) return;
+  const abrir = async (solicitados, modo, avanzar=false) => {
+    if (bloqueado || (!avanzar && !solicitados.length) || !validarFirma()) return;
     const a = api; const cual = correo.cual;
     bloqueado = true; rotulos();
     // Reservar ventanas en el clic real; no contienen destinatarios hasta comprobar Firebase.
     const ventanas = new Map();
-    for (const id of modo === 'uno' ? solicitados : ['grupo']) { const w = window.open('about:blank','_blank'); if (w) { w.opener=null; ventanas.set(id,w); } }
+    for (const id of modo === 'uno' ? (avanzar?Array.from({length:LOTE_CORREO},(_,i)=>i):solicitados) : ['grupo']) { const w = window.open('about:blank','_blank'); if (w) { w.opener=null; ventanas.set(id,w); } }
     const cerrar = () => { for (const w of ventanas.values()) try { w.close(); } catch {} };
     try {
       aviso(msg,'Comprobando respuestas en Firebase antes de abrir Outlook…');
-      const v = (await vigentes(solicitados)).filter(e=>!abiertos.has(e.cedula));
+      let v;
+      if(avanzar){
+        await traer();
+        if(api!==a || correo.cual!==cual || correo.grupo!==grupo || seccion!=='correos')throw new Error('La vista cambió.');
+        v=(gruposCorreo(lista,direccion)[grupo]||[]).filter(e=>!abiertos.has(e.cedula)).slice(0,LOTE_CORREO);
+        solicitados=v.map(e=>e.cedula);
+        if(modo==='uno'){const reservadas=[...ventanas.values()];ventanas.clear();reservadas.forEach((w,i)=>{if(v[i])ventanas.set(v[i].cedula,w);else w.close();});}
+      }else v=(await vigentes(solicitados)).filter(e=>!abiertos.has(e.cedula));
       for(const e of v){if(!(modo==='uno'?ventanas.has(e.cedula):ventanas.has('grupo')))continue; datos.seguimiento[e.cedula]=await api.guardarSeguimiento(e.cedula,{correoPreparado:new Date().toISOString()},'Invitación preparada en Outlook; pendiente de confirmar'); e.s=datos.seguimiento[e.cedula];} guardarCopia(clave,datos);
       if (correo.cual !== cual || api !== a) throw new Error('Cambió el correo seleccionado. Inténtalo de nuevo.');
       let n=0;
@@ -489,6 +496,7 @@ function verCorreos(l) {
         if (w && v.length) { w.location.replace(enlaceOutlook({bcc:v.map(direccion).join(','),subject:correo.asunto,body:mensajePara('')})); v.forEach(e=>abiertos.add(e.cedula)); ventanas.delete('grupo'); n=v.length; }
       }
       cerrar();
+      if(avanzar && n>0){await traer();correo.grupo='preparados';paginaCorreo=0;mostrar();aviso(document.getElementById('general'),n+' correos abiertos. Confirma únicamente los enviados en Preparados.');return;}
       if(n===0){mostrar();aviso(document.getElementById('general'),'Cola actualizada: se muestran los siguientes estudiantes elegibles.');return;}
       aviso(msg, `${n} destinatarios preparados. ${solicitados.length-v.length} excluidos por respuesta, graduación o cambio de invitación.${v.length>n?' Algunas ventanas fueron bloqueadas.':''} Revisa y envía en Outlook; marca únicamente los enviados.`, v.length>n?'error':'');
 
