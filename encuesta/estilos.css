@@ -64,3 +64,45 @@ pre{background:#f6f5fa;border:1px solid var(--linea);border-radius:8px;padding:1
 .requisito span{display:block;text-align:center;font-size:.9rem;white-space:nowrap;padding:.6rem .1rem;border:1px solid #8a8296;border-radius:8px;font-weight:600}
 .requisito input:checked+span{background:#482778;border-color:#482778;color:#fff}
 .requisito input:focus-visible+span{outline:3px solid #d9a92b;outline-offset:2px}
+
+
+/* Encuesta: cabecera y pasos alineados, formulario compacto y controles accesibles. */
+.estudiante .cabecera-encuesta{display:block;padding:10px 16px}
+.estudiante .cabecera-interior{max-width:748px;margin:auto;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:20px}
+.estudiante .cabecera-interior img{display:block;width:156px;max-width:none;height:auto}
+.estudiante .cabecera-titulo{min-width:0}
+.estudiante .cabecera-titulo h1{font-size:clamp(1.15rem,2.6vw,1.72rem);line-height:1.15;text-wrap:pretty}
+.estudiante .cabecera-titulo .entrada{font-size:.86rem;line-height:1.35;margin:4px 0 0}
+.estudiante main{max-width:780px;padding:16px 16px 24px}
+.estudiante .pasos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 12px;align-items:start;font-size:.82rem;line-height:1.2}
+.estudiante .pasos li{min-width:0;border-top-width:3px;padding:6px 0 0;text-align:center;white-space:nowrap}
+.estudiante .panel{padding:18px 20px;margin:0;gap:10px;border-radius:12px}
+.estudiante .panel h2{font-size:1.22rem;line-height:1.25}
+.estudiante .panel h3{margin-top:4px}
+.estudiante .campo{gap:4px;font-size:.92rem}
+.estudiante .panel input:not([type=checkbox],[type=radio]),.estudiante .panel select,.estudiante .panel textarea{min-height:44px;padding:8px 10px}
+.estudiante .panel button,.estudiante .ayuda .boton{min-height:44px;padding:8px 16px}
+.estudiante .panel .enlace{min-height:32px;padding:4px 0}
+.estudiante .marca{padding:3px 0;font-size:.92rem;gap:8px;line-height:1.4}
+.estudiante .ficha{gap:8px 16px}
+.estudiante .requisito{padding:8px 10px;border-radius:8px}
+.estudiante .requisito legend{margin-bottom:5px;font-size:.9rem}
+.estudiante .requisito div{gap:6px}
+.estudiante .requisito span{padding:6px 3px;min-height:40px;display:grid;place-items:center;font-size:.82rem}
+.estudiante .ayuda{margin-top:12px;padding:12px 16px;gap:10px;border-radius:10px;align-items:center}
+.estudiante .ayuda>div{flex:1 1 280px;min-width:0}
+.estudiante .ayuda h2{font-size:1rem;margin:0 0 3px}
+.estudiante .ayuda p{font-size:.84rem;line-height:1.35}
+.estudiante .ayuda p+p{margin-top:4px}
+.estudiante .ayuda .boton{font-size:.86rem}
+@media(max-width:520px){
+  .estudiante .cabecera-encuesta{padding:10px 12px}
+  .estudiante .cabecera-interior{grid-template-columns:100px minmax(0,1fr);gap:10px}
+  .estudiante .cabecera-interior img{width:100px}
+  .estudiante .cabecera-titulo h1{font-size:1.12rem}
+  .estudiante .cabecera-titulo .entrada{font-size:.76rem}
+  .estudiante main{padding:12px 12px 18px}
+  .estudiante .pasos{gap:4px;font-size:clamp(.65rem,2.6vw,.78rem)}
+  .estudiante .panel{padding:14px;gap:10px}
+  .estudiante .ayuda{padding:12px 14px;gap:8px}
+}
