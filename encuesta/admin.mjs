@@ -5,6 +5,7 @@ import {CURSOS, EJES, ESTADO_CURSO, leerMatriz, sumar} from './matriz.mjs?v=23';
 import {TIPOS, SITUACION, tipoArchivo, leerMatriculas, matriculasDe, leerIes, leerDocentes, igualPlano} from './archivos.mjs?v=23';
 import {DOCS, FILTRO_DOCS, leerMatrizTitulacion, porAgregarDe, revisionesDe, soloTramite} from './titulacion.mjs?v=23';
 import {loQueFalta, textoPendientes, componer, consta, difiere, textoProceso, enTexto, enHtml} from './mensaje.mjs?v=23';
+import {gruposCorreo, destinatariosVigentes, diagnosticoCorreo} from './correo-seguimiento.mjs?v=26';
 import {vistaIndicadores} from './vista-indicadores.mjs?v=23';
 import {PERIODO_ACTUAL} from './config.js';
 import {validarImportacion, filaEncabezado, CAMPOS, NIVEL_TITULACION, NIVEL_LISTA, cuenta} from './validar-importacion.mjs?v=23';
@@ -26,7 +27,7 @@ function descargar(blob, nombre) { const a = h('a', {href: URL.createObjectURL(b
 
 // ---------- Acceso ----------
 function cerrarSesion(motivo = '') {
-  api = null; clave = ''; datos = null; lista = []; filtros = {}; clearTimeout(reposo);
+  api = null; clave = ''; datos = null; lista = []; filtros = {}; sincronizando = null; ultimaSincronizacion = 0; clearTimeout(reposo);
   document.querySelectorAll('dialog').forEach(d => d.remove()); sesion.replaceChildren(); ingreso(motivo);
 }
 function contarReposo() { if (!api) return; clearTimeout(reposo); reposo = setTimeout(() => cerrarSesion(`La sesión se cerró tras ${MINUTOS} minutos sin actividad.`), MINUTOS * 6e4); }
@@ -61,13 +62,18 @@ async function abrir(a, c) {
 }
 // El panel solo toma en cuenta a quienes están en titulación.
 const enTitulacion = () => unir(datos).filter(e => cuenta(e.nivel));
-async function traer() {
+let sincronizando = null, ultimaSincronizacion = 0;
+function traer() {
+  if (sincronizando) return sincronizando;
+  const p = traerDatos(); sincronizando = p; p.finally(() => { if (sincronizando === p) sincronizando = null; }).catch(() => {}); return p;
+}
+async function traerDatos() {
   const a = api;
   const base = await a.sincronizar(datos);
   const buzon = await a.recogerBuzon(base);
   const nuevos = buzon.recibidas ? await a.sincronizar(base) : base;
   if (api !== a) return buzon; // la sesión se cerró mientras tanto
-  datos = nuevos; lista = enTitulacion(); guardarCopia(clave, datos);
+  datos = nuevos; lista = enTitulacion(); ultimaSincronizacion = Date.now(); guardarCopia(clave, datos);
   return buzon;
 }
 async function actualizar(boton) {
@@ -111,7 +117,7 @@ function configurar() {
 // ---------- Panel ----------
 const SECCIONES = {indicadores: ['Indicadores', verIndicadores], estudiantes: ['Estudiantes', verEstudiantes], pendientes: ['Pendientes', verPendientes], novedades: ['Novedades', verNovedades], correos: ['Correos', verCorreos], importar: ['Importar', verImportar], exportar: ['Exportar', verExportar], clave: ['Clave', verClave]};
 function marco() {
-  vista.replaceChildren(h('h1', {}, 'Administración de titulación'), h('nav', {'aria-label': 'Secciones'}, Object.entries(SECCIONES).map(([k, [t]]) => h('button', {'data-s': k, onclick: () => { seccion = k; aviso(document.getElementById('general')); mostrar(); }}, t))),
+  vista.replaceChildren(h('h1', {}, 'Administración de titulación'), h('nav', {'aria-label': 'Secciones'}, Object.entries(SECCIONES).map(([k, [t]]) => h('button', {'data-s': k, onclick: () => { seccion = k; aviso(document.getElementById('general')); mostrar(); if (k === 'correos') actualizarCorreo(); }}, t))),
     h('p', {id: 'general', hidden: true, role: 'status'}), h('div', {id: 'ajenos'}), h('div', {id: 'filtros'}), h('div', {id: 'contenido'}));
   mostrar();
 }
@@ -379,58 +385,118 @@ const enlaceOutlook = p => 'https://outlook.office.com/mail/deeplink/compose?' +
 const direccion = e => correo.cual === 'correoPersonal' ? e.correoPersonal || e.correoInstitucional : e.correoInstitucional || e.correoPersonal;
 const cartaPara = e => componer(correo.texto, {...firma(), horario: correo.horario, area: firma().cargo.replace(/^./, c => c.toUpperCase()), nombre: e ? propio(`${e.nombres} ${e.apellidos}`) : '', carrera: e ? K.carreraLegible(e.carrera) : '', pendientes: textoPendientes(e ? loQueFalta(e) : []), proceso: textoProceso(e)});
 const mensajePara = e => enTexto(cartaPara(e));
+let paginaCorreo = 0;
+async function actualizarCorreo() {
+  const msg = document.getElementById('general');
+  if (!api || !msg) return;
+  aviso(msg, 'Verificando respuestas y expedientes en Firebase…');
+  try { await traer(); if (api && seccion === 'correos') { mostrar(); aviso(msg, ''); } } catch(e) { if (api && seccion === 'correos') aviso(msg, 'No se pudo sincronizar. No abras invitaciones hasta verificar la conexión. ' + error(e), 'error'); }
+}
 function verCorreos(l) {
   if (!lista.length) return vacio();
-  const hoy = K.hoy(), sinResponder = l.filter(e => !e.r && !e.graduado), grupos = {
-    nuevos: sinResponder.filter(e => !e.s.invitado && direccion(e)),
-    recordar: sinResponder.filter(e => e.s.invitado && e.s.invitado < hoy && direccion(e)).sort((a, b) => a.s.invitado.localeCompare(b.s.invitado))
-  };
-  const cola = grupos[correo.grupo], lote = cola.slice(0, LOTE_CORREO), elegidos = new Set(lote.map(e => e.cedula)), msg = aviso0(), marcaMsg = aviso0();
-  const sel = () => lote.filter(e => elegidos.has(e.cedula));
+  const dia = K.hoy(), grupos = gruposCorreo(l, direccion, dia), grupo = correo.grupo, consultando = ['respondieron','graduados'].includes(grupo);
+  const cola = grupos[grupo] || [], paginas = Math.max(1, Math.ceil(cola.length / LOTE_CORREO));
+  paginaCorreo = Math.min(paginaCorreo, paginas - 1);
+  const lote = consultando ? cola.slice(paginaCorreo*LOTE_CORREO,(paginaCorreo+1)*LOTE_CORREO) : cola.slice(0,LOTE_CORREO);
+  const ids = lote.map(e=>e.cedula), elegidos = new Set(ids), abiertos = new Set(), msg = aviso0(), marcaMsg = aviso0();
+  let actuales = new Map(lote.map(e=>[e.cedula,e])), bloqueado = false;
+  const sel = () => ids.filter(id=>elegidos.has(id)).map(id=>actuales.get(id)).filter(Boolean);
   const cambia = k => ev => { correo[k] = ev.target.value; };
-  const recarga = k => ev => { correo[k] = ev.target.value; contenido(); };
+  const recarga = k => ev => { correo[k] = ev.target.value; paginaCorreo=0; contenido(); };
   const enlaceDe = e => enlaceOutlook({to: direccion(e), subject: correo.asunto, body: mensajePara(e)});
-  const abrirB = h('button', {type: 'button'}), marcar = h('button', {type: 'button', class: 'secundario'}), copiar = h('button', {type: 'button', class: 'secundario'}, 'Copiar direcciones');
-  const rotulos = () => { const n = sel().length, u = n === 1; abrirB.textContent = correo.modo === 'uno' ? `Abrir ${n} ${u ? 'correo' : 'correos'} en Outlook` : `Abrir un correo para ${n} en Outlook`; marcar.textContent = `Ya ${u ? 'lo' : 'los'} envié: marcar ${n}`; abrirB.disabled = marcar.disabled = copiar.disabled = !n; };
-  abrirB.onclick = () => {
-    const vacios = Object.entries(FIRMA).filter(([k]) => !firma()[k].trim()).map(x => x[1]);
-    if (vacios.length) { firmaPanel.open = true; firmaPanel.scrollIntoView({block: 'nearest'}); return aviso(fMsg, `Completa primero: ${vacios.join(', ')}.`, 'error'); }
-    const urls = correo.modo === 'uno' ? sel().map(enlaceDe) : [enlaceOutlook({bcc: sel().map(direccion).join(','), subject: correo.asunto, body: mensajePara('')})];
-    let abiertos = 0;
-    for (const u of urls) { const w = window.open('about:blank', '_blank'); if (!w) continue; w.opener = null; w.location.replace(u); abiertos++; }
-    if (abiertos < urls.length) aviso(msg, `El navegador bloqueó ${urls.length - abiertos} de ${urls.length} ventanas. Pulsa el ícono de ventanas bloqueadas en la barra de direcciones, elige «Permitir siempre» para este sitio, cierra las que se abrieron y vuelve a intentarlo.`, 'error');
-    else aviso(msg, correo.modo === 'uno' ? `Se abrieron ${abiertos} borradores. Revisa y pulsa Enviar en cada uno; después vuelve aquí y márcalos como enviados.` : 'Se abrió un borrador. Comprueba que las direcciones estén en CCO. Si ese campo está vacío, usa «Copiar direcciones» y pégalas en CCO.');
-    guardarFirma().catch(() => {}); // las ventanas ya se abrieron; si falla se reintenta la próxima vez
+  const abrirB = h('button', {type:'button'}), marcar = h('button',{type:'button',class:'secundario'}), copiar = h('button',{type:'button',class:'secundario'},'Copiar direcciones');
+  const marcaSel = () => sel().filter(e=>abiertos.has(e.cedula));
+  const rotulos = () => {
+    const n = sel().length, m = marcaSel().length;
+    abrirB.textContent = correo.modo === 'uno' ? `Abrir ${n} ${n === 1 ? 'correo' : 'correos'} en Outlook` : `Abrir un correo para ${n} en Outlook`;
+    marcar.textContent = `Ya envié: marcar ${m}`;
+    abrirB.disabled = copiar.disabled = bloqueado || !n; marcar.disabled = bloqueado || !m;
   };
-  copiar.onclick = async () => { await navigator.clipboard.writeText(sel().map(direccion).join('; ')); copiar.textContent = 'Direcciones copiadas'; };
-  marcar.onclick = () => ocupado(marcar, marcaMsg, async () => {
-    const x = sel(); let n = 0;
+  const validarFirma = () => {
+    const vacios = Object.entries(FIRMA).filter(([k])=>!firma()[k].trim()).map(x=>x[1]);
+    if (!vacios.length) return true;
+    firmaPanel.open = true; firmaPanel.scrollIntoView({block:'nearest'}); aviso(fMsg, `Completa primero: ${vacios.join(', ')}.`, 'error'); return false;
+  };
+  const vigentes = async solicitados => {
+    const a = api;
+    await traer(); if (!api || api !== a || seccion !== 'correos' || grupo !== correo.grupo || !lugar.isConnected) throw new Error('La vista cambió; vuelve a seleccionar los estudiantes.');
+    const todas = new Map(lista.map(e=>[e.cedula,e]));
+    const permitidos = new Set(destinatariosVigentes(lista, ids, grupo,direccion).map(e=>e.cedula));
+    actuales = new Map(ids.filter(id=>todas.has(id)).map(id=>[id,todas.get(id)]));
+    for (const id of ids) if (!permitidos.has(id)) elegidos.delete(id);
+    estadoConexion.textContent = 'Firebase · actualizado ' + new Date(ultimaSincronizacion).toLocaleTimeString('es-EC',{timeZone:'America/Guayaquil',hour:'2-digit',minute:'2-digit'});
+    pintarTabla(); rotulos();
+    return destinatariosVigentes(lista,solicitados,grupo,direccion);
+  };
+  const abrir = async (solicitados, modo) => {
+    if (bloqueado || !solicitados.length || !validarFirma()) return;
+    const a = api; const cual = correo.cual;
+    bloqueado = true; rotulos();
+    // Reservar ventanas en el clic real; no contienen destinatarios hasta comprobar Firebase.
+    const ventanas = new Map();
+    for (const id of modo === 'uno' ? solicitados : ['grupo']) { const w = window.open('about:blank','_blank'); if (w) { w.opener=null; ventanas.set(id,w); } }
+    const cerrar = () => { for (const w of ventanas.values()) try { w.close(); } catch {} };
     try {
-      for (const e of x) { datos.seguimiento[e.cedula] = await api.guardarSeguimiento(e.cedula, {invitado: hoy, ultimoContacto: hoy}, correo.grupo === 'nuevos' ? 'Se envió por correo lo que le falta y la invitación a la encuesta' : 'Se envió por correo un recordatorio de la encuesta'); n++; contarReposo(); }
-    } catch (e) { throw new Error(`${error(e)} Se marcaron ${n} de ${x.length}.`); } finally { lista = enTitulacion(); guardarCopia(clave, datos); }
-    mostrar(); aviso(document.getElementById('general'), `${n} marcados como enviados. ${grupos[correo.grupo].length > n ? 'Ya puedes abrir el siguiente grupo.' : 'No quedan más en este grupo.'}`);
-  }, e => e.message).then(rotulos);
-  rotulos();
-  // El enlace se calcula al pulsar para incluir los últimos cambios del mensaje.
-  const uno = e => h('a', {href: enlaceDe(e), target: '_blank', rel: 'noopener', onclick: ev => { const vacios = Object.entries(FIRMA).filter(([k]) => !firma()[k].trim()).map(x => x[1]); if (vacios.length) { ev.preventDefault(); firmaPanel.open = true; firmaPanel.scrollIntoView({block: 'nearest'}); aviso(fMsg, `Completa primero: ${vacios.join(', ')}.`, 'error'); return; } ev.currentTarget.href = enlaceDe(e); }}, 'Abrir');
-  const muestra = h('div', {class: 'detalle', hidden: true});
-  const ver = e => h('button', {type: 'button', class: 'enlace', onclick: () => {
-    const hoja = h('div', {class: 'carta'}), copia = h('button', {type: 'button', class: 'secundario'}, 'Copiar con negrita y subrayado'), cMsg = aviso0(); hoja.innerHTML = enHtml(cartaPara(e)); // enHtml escapa todo el texto
-    copia.onclick = () => ocupado(copia, cMsg, async () => { await navigator.clipboard.write([new ClipboardItem({'text/html': new Blob([enHtml(cartaPara(e))], {type: 'text/html'}), 'text/plain': new Blob([mensajePara(e)], {type: 'text/plain'})})]); aviso(cMsg, 'Copiado. En el borrador de Outlook, selecciona todo el texto y pega.'); }, () => 'No se pudo copiar. Selecciona el texto y cópialo.');
-    muestra.hidden = false; muestra.replaceChildren(h('h3', {}, `Correo para ${propio(e.nombre)}`), hoja, cMsg, h('div', {class: 'acciones'}, copia)); muestra.scrollIntoView({block: 'nearest'});
-  }}, 'Ver');
-  const datosFirma = h('div', {class: 'rejilla correo-firma-campos'}, Object.entries(FIRMA).map(([k, t]) => campo(t, h('input', {value: firma()[k], maxlength: 120, oninput: ev => { firma()[k] = ev.target.value; }}))), campo('Cuándo atiendes', h('input', {value: correo.horario, maxlength: 120, oninput: cambia('horario')})));
-  const fMsg = aviso0(), fB = h('button', {type: 'button', class: 'secundario'}, 'Guardar mis datos'); fB.onclick = () => ocupado(fB, fMsg, async () => { await guardarFirma(); aviso(fMsg, 'Guardado.'); }, e => error(e));
-  const firmaPanel = h('details', {class: 'correo-firma'}, h('summary', {}, 'Quién escribe · ', Object.values(firma()).every(v => v.trim()) ? 'Editar datos' : 'Completar datos'), datosFirma, fMsg, h('div', {class: 'acciones'}, fB));
-  return [h('section', {class: 'panel correo-compacto'}, h('div', {class: 'correo-cabecera'}, h('h2', {}, 'Escribir a los estudiantes'), h('ul', {class: 'resumen'}, [[grupos.nuevos.length, 'Por invitar'], [sinResponder.filter(e => e.s.invitado).length, 'Invitados sin responder'], [l.length - sinResponder.length, 'Ya respondieron']].map(([n, t]) => h('li', {}, h('b', {}, entero(n)), t)))),
-    h('div', {class: 'rejilla correo-opciones'}, campo('A quiénes', selector({onchange: recarga('grupo')}, [['nuevos', 'Todavía no invitados'], ['recordar', 'Recordatorio a quienes no responden']], null, correo.grupo)),
-      campo('Correo', selector({onchange: recarga('cual')}, [['correoInstitucional', 'Institucional'], ['correoPersonal', 'Personal']], null, correo.cual)),
-      campo('Forma de envío', selector({onchange: recarga('modo')}, [['uno', 'Un correo por estudiante, con lo que le falta'], ['grupo', 'Un solo correo para los 10, en copia oculta']], null, correo.modo))),
-    firmaPanel),
-  h('section', {class: 'panel correo-lista'}, h('h2', {}, lote.length ? `Siguiente grupo: ${lote.length} de ${entero(cola.length)}` : 'No hay correos pendientes'),
-    lote.length ? [h('div', {class: 'acciones'}, abrirB, marcar, correo.modo === 'grupo' && copiar), msg, marcaMsg, muestra,
-      tabla(['Enviar', 'Estudiante', 'Lo que le falta', 'Correo', 'Última invitación', '', ''], lote.map(e => [h('input', {type: 'checkbox', class: 'casilla', checked: true, 'aria-label': 'Incluir a ' + propio(e.nombre), onchange: ev => { if (ev.target.checked) elegidos.add(e.cedula); else elegidos.delete(e.cedula); rotulos(); }}), propio(e.nombre), h('small', {}, loQueFalta(e).join('; ') || 'Sin datos'), direccion(e), e.s.invitado || 'Nunca', ver(e), uno(e)]))]
-      : h('p', {}, correo.grupo === 'nuevos' ? 'Todos los estudiantes de este filtro ya fueron invitados o respondieron.' : 'No hay invitados de días anteriores que sigan sin responder.'))];
+      aviso(msg,'Comprobando respuestas en Firebase antes de abrir Outlook…');
+      const v = await vigentes(solicitados);
+      if (correo.cual !== cual || api !== a) throw new Error('Cambió el correo seleccionado. Inténtalo de nuevo.');
+      let n=0;
+      if (modo === 'uno') {
+        for (const id of solicitados) {
+          const w=ventanas.get(id), e=v.find(x=>x.cedula===id); if (!w) continue;
+          if (!e) { w.close(); ventanas.delete(id); continue; }
+          w.location.replace(enlaceDe(e)); abiertos.add(id); ventanas.delete(id); n++;
+        }
+      } else {
+        const w=ventanas.get('grupo');
+        if (w && v.length) { w.location.replace(enlaceOutlook({bcc:v.map(direccion).join(','),subject:correo.asunto,body:mensajePara('')})); v.forEach(e=>abiertos.add(e.cedula)); ventanas.delete('grupo'); n=v.length; }
+      }
+      cerrar();
+      aviso(msg, `${n} destinatarios preparados. ${solicitados.length-v.length} excluidos por respuesta, graduación o cambio de invitación.${v.length>n?' Algunas ventanas fueron bloqueadas.':''} Revisa y envía en Outlook; marca únicamente los enviados.`, v.length>n?'error':'');
+      if(n) guardarFirma().catch(()=>{});
+    } catch(e) { cerrar(); aviso(msg,'No se abrieron nuevas invitaciones: '+error(e),'error'); }
+    finally { bloqueado=false; rotulos(); }
+  };
+  abrirB.onclick = () => abrir(sel().map(e=>e.cedula),correo.modo);
+  copiar.onclick = async () => { if(bloqueado) return; bloqueado=true;rotulos(); try { const v=await vigentes(sel().map(e=>e.cedula)); if(v.length){await navigator.clipboard.writeText(v.map(direccion).join('; '));aviso(msg,`${v.length} direcciones verificadas y copiadas.`);} else aviso(msg,'No quedan direcciones elegibles.'); } catch(e){aviso(msg,error(e),'error');} finally {bloqueado=false;rotulos();} };
+  marcar.onclick = () => ocupado(marcar,marcaMsg,async()=>{
+    const x=marcaSel();let n=0; // solo borradores abiertos y seleccionados por el operador
+    try { for(const e of x){datos.seguimiento[e.cedula]=await api.guardarSeguimiento(e.cedula,{invitado:K.hoy(),ultimoContacto:K.hoy()},grupo==='nuevos'?'Se envió por correo lo que le falta y la invitación a la encuesta':'Se envió por correo un recordatorio de la encuesta');n++;contarReposo();} }
+    catch(e){throw new Error(`${error(e)} Se marcaron ${n} de ${x.length}.`);} finally {lista=enTitulacion();guardarCopia(clave,datos);}
+    mostrar();aviso(document.getElementById('general'),`${n} marcados como enviados.`);
+  },e=>e.message).then(rotulos);
+  const muestra=h('div',{class:'detalle',hidden:true});
+  const ver=e=>h('button',{type:'button',class:'enlace',onclick:()=>{const hoja=h('div',{class:'carta'}), copia=h('button',{type:'button',class:'secundario'},'Copiar con negrita y subrayado'), cMsg=aviso0();hoja.innerHTML=enHtml(cartaPara(e));copia.onclick=()=>ocupado(copia,cMsg,async()=>{await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([enHtml(cartaPara(e))],{type:'text/html'}),'text/plain':new Blob([mensajePara(e)],{type:'text/plain'})})]);aviso(cMsg,'Copiado.');},()=> 'No se pudo copiar.');muestra.hidden=false;muestra.replaceChildren(h('h3',{},`Correo para ${propio(e.nombre)}`),hoja,cMsg,copia);muestra.scrollIntoView({block:'nearest'});}},'Ver');
+  const datosFirma=h('div',{class:'rejilla correo-firma-campos'},Object.entries(FIRMA).map(([k,t])=>campo(t,h('input',{value:firma()[k],maxlength:120,oninput:ev=>{firma()[k]=ev.target.value;}}))),campo('Cuándo atiendes',h('input',{value:correo.horario,maxlength:120,oninput:cambia('horario')})));
+  const fMsg=aviso0(),fB=h('button',{type:'button',class:'secundario'},'Guardar mis datos'); fB.onclick=()=>ocupado(fB,fMsg,async()=>{await guardarFirma();aviso(fMsg,'Guardado.');},e=>error(e));
+  const firmaPanel=h('details',{class:'correo-firma'},h('summary',{},'Quién escribe · ',Object.values(firma()).every(v=>v.trim())?'Editar datos':'Completar datos'),datosFirma,fMsg,h('div',{class:'acciones'},fB));
+  const estadoConexion=h('span',{class:'nota correo-conexion'},ultimaSincronizacion?'Firebase · actualizado '+new Date(ultimaSincronizacion).toLocaleTimeString('es-EC',{timeZone:'America/Guayaquil',hour:'2-digit',minute:'2-digit'}):'Firebase · pendiente de verificar');
+  const lugar=h('div',{class:'correo-tabla'});
+  const detalle=(titulo,items,clase)=>items.length?h('div',{class:clase},h('b',{},titulo+': '),items.join('; ')):false;
+  function pintarTabla(){
+    const permitidos=new Set(destinatariosVigentes([...actuales.values()],ids,grupo,direccion).map(e=>e.cedula));
+    const filas=ids.map(id=>actuales.get(id)).filter(Boolean).map(e=>{
+      const d=diagnosticoCorreo(e), puede=!consultando&&permitidos.has(e.cedula);
+      return [!consultando&&h('input',{type:'checkbox',class:'casilla',checked:puede&&elegidos.has(e.cedula),disabled:!puede,'aria-label':'Incluir a '+propio(e.nombre),onchange:ev=>{if(ev.target.checked)elegidos.add(e.cedula);else elegidos.delete(e.cedula);rotulos();}}),
+        h('button',{class:'enlace',onclick:()=>ficha(e.cedula)},propio(e.nombre)),
+        h('div',{},h('span',{class:e.r?'estado-si':'estado-no'},e.r?'Respondió':'No ha respondido'),e.fechaRespuesta&&h('small',{class:'f-linea'},e.fechaRespuesta)),
+        h('div',{class:'correo-diagnostico'},h('b',{},d.etapa),d.modalidad&&h('small',{class:'f-linea'},d.modalidad),d.recuperacion&&h('small',{class:'f-linea'},d.recuperacion)),
+        h('div',{class:'correo-diagnostico'},detalle('Tiene',d.cumplidos,'estado-si'),detalle('Le falta',d.pendientes,'estado-no'),detalle('Sin verificar',d.desconocidos,'nota'),detalle('Declara',d.declarados,'nota'),detalle('Diferencia por revisar',d.diferencias,'estado-no')),
+        direccion(e)||'Sin correo',e.s.invitado||'Nunca',puede?h('div',{class:'f-acciones-fila'},ver(e),h('button',{type:'button',class:'enlace',onclick:()=>abrir([e.cedula],'uno')},'Abrir')):h('span',{class:'nota'},'No enviar')];
+    }).map(f=>consultando?f.slice(1):f);
+    const headers=['Estudiante','Encuesta','Etapa / modalidad','Requisitos','Correo','Última invitación','Acciones'];
+    lugar.replaceChildren(tabla(consultando?headers:['Enviar',...headers],filas));
+  }
+  pintarTabla();rotulos();
+  const sinResponder=l.filter(e=>!e.r&&!e.graduado&&e.s.invitado).length;
+  const selectorGrupo=campo('A quiénes',selector({onchange:recarga('grupo')},[['nuevos','Todavía no invitados'],['recordar','Recordatorio: no respondieron'],['respondieron','Respondieron · no enviar'],['graduados','Graduados sin respuesta · no enviar']],null,grupo));
+  return [h('section',{class:'panel correo-compacto'},
+    h('div',{class:'correo-cabecera'},h('h2',{},'Escribir a los estudiantes'),h('ul',{class:'resumen'},[[grupos.nuevos.length,'Por invitar'],[sinResponder,'Invitados sin responder'],[grupos.respondieron.length,'Ya respondieron'],[grupos.graduados.length,'Graduados sin respuesta']].map(([n,t])=>h('li',{},h('b',{},entero(n)),t)))),
+    h('div',{class:'rejilla correo-opciones'},selectorGrupo,campo('Correo',selector({onchange:recarga('cual')},[['correoInstitucional','Institucional'],['correoPersonal','Personal']],null,correo.cual)),!consultando&&campo('Forma de envío',selector({onchange:recarga('modo')},[['uno','Un correo por estudiante'],['grupo','Un solo correo en copia oculta']],null,correo.modo))),
+    !consultando&&firmaPanel,h('div',{class:'acciones'},estadoConexion,h('button',{type:'button',class:'enlace',onclick:actualizarCorreo},'Actualizar datos'))),
+    h('section',{class:'panel correo-lista'},h('h2',{},consultando?`${entero(cola.length)} estudiantes · solo consulta`:lote.length?`Siguiente grupo: ${lote.length} de ${entero(cola.length)}`:'No hay correos pendientes'),
+      lote.length?[!consultando&&h('div',{class:'acciones'},abrirB,marcar,correo.modo==='grupo'&&copiar),msg,marcaMsg,muestra,lugar,
+      consultando&&paginas>1&&h('div',{class:'acciones'},h('button',{class:'secundario',disabled:paginaCorreo===0,onclick:()=>{paginaCorreo--;contenido();}},'Anterior'),h('span',{},`Página ${paginaCorreo+1} de ${paginas}`),h('button',{class:'secundario',disabled:paginaCorreo===paginas-1,onclick:()=>{paginaCorreo++;contenido();}},'Siguiente'))]:h('p',{},'No hay estudiantes en este grupo con los filtros actuales.'))];
 }
 
 // ---------- Importar ----------

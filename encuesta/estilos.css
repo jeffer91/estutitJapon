@@ -152,3 +152,16 @@ pre{background:#f6f5fa;border:1px solid var(--linea);border-radius:8px;padding:1
   .admin .filtros-resumen{gap:7px}
 }
 @media(max-width:350px){.admin .filtros-principales,.admin .correo-opciones,.admin .filtros-campos,.admin .correo-firma-campos{grid-template-columns:minmax(0,1fr)}}
+
+
+/* Diagnóstico en la cola de correos: información compacta, con procedencia diferenciada. */
+.admin .correo-tabla th{vertical-align:top;white-space:normal}
+.admin .correo-tabla td{vertical-align:top}
+.admin .correo-tabla td .enlace{min-width:0}
+.admin .correo-diagnostico{display:grid;gap:3px;min-width:140px;font-size:.8rem;line-height:1.3}
+.admin .correo-diagnostico>div{overflow-wrap:anywhere}
+.admin .correo-tabla .estado-si{color:#1d6b3f;font-weight:600}
+.admin .correo-tabla .estado-no{color:#92541b;font-weight:600}
+.admin .correo-tabla .nota{font-size:.78rem}
+.admin .correo-conexion{font-size:.8rem}
+.admin .correo-tabla .f-acciones-fila{gap:0}

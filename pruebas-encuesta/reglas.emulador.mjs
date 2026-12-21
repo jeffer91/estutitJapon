@@ -9,6 +9,8 @@ import * as c from '../encuesta/cripto.mjs';
 import {bloqueReglas, HUELLA_PENDIENTE} from '../encuesta/reglas.mjs';
 import {VACIO} from './ayudas.mjs';
 import * as K from '../encuesta/catalogo.mjs';
+import {unir} from '../encuesta/indicadores.mjs';
+import {gruposCorreo,destinatariosVigentes} from '../encuesta/correo-seguimiento.mjs';
 const PROYECTO = 'demo-estutit', HOST = process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080';
 const db = fs.getFirestore(initializeApp({projectId: PROYECTO, apiKey: 'x'}));
 const [h, p] = HOST.split(':'); fs.connectFirestoreEmulator(db, h, Number(p));
@@ -109,10 +111,14 @@ test('recorrido completo con las reglas reales', async t => {
     const crudos = await lista(100,COL.respuestas);
     assert.equal(crudos.docs.length,2);
     assert.ok(crudos.docs.every(d=>!('cedula' in d.data())));
-    const previo = await n.sincronizar(null); assert.deepEqual(await n.recogerBuzon(previo),{recibidas:2,descartadas:0});
+    const previo = await n.sincronizar(null), destinatarios=[cedula(36),cedula(37)], direccion=e=>e.correoPersonal;
+    assert.equal(destinatariosVigentes(unir(previo), destinatarios, 'nuevos', direccion).length,2);
+    assert.deepEqual(await n.recogerBuzon(previo),{recibidas:2,descartadas:0});
     const d = await n.sincronizar(previo), r = Object.values(d.respuestas).filter(x=>x.versionEncuesta===23);
     assert.equal(r.length,2); assert.equal(r.find(x=>x.graduadoDeclarado).satisfaccion.general,4);
     assert.equal(r.find(x=>!x.graduadoDeclarado).tramitePendiente,'firma');
+    const lista=unir(d); assert.equal(destinatariosVigentes(lista,destinatarios,'nuevos',direccion).length,0);
+    assert.ok(destinatarios.every(id=>gruposCorreo(lista,direccion).respondieron.some(e=>e.cedula===id)));
   });
 
 });

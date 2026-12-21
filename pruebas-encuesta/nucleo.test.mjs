@@ -254,3 +254,20 @@ test('encuesta 23: panel, filtros, exportación y prioridad del estado administr
   assert.equal(fila['Se graduó (declarado)'], 'No'); assert.equal(fila['Trámite pendiente'], K.TRAMITES.firma);
   assert.equal(fila['Recibió comunicación'], 'No');
 });
+
+
+import {gruposCorreo, destinatariosVigentes, diagnosticoCorreo} from '../encuesta/correo-seguimiento.mjs';
+test('correos: excluye respuestas recibidas, graduados y recordatorios del mismo día al verificar de nuevo', () => {
+  const e = (cedula, r, graduado, invitado) => ({cedula,r,graduado,s:{invitado},correo:'prueba@example.com'});
+  const a=e('a',null,false,''), b=e('b',null,false,'2026-12-20'), c=e('c',{},false,''), d=e('d',null,true,''), f=e('f',null,false,'2026-12-21');
+  const direccion=e=>e.correo, lista=[a,b,c,d,f], g=gruposCorreo(lista,direccion,'2026-12-21');
+  assert.deepEqual(g.nuevos.map(e=>e.cedula),['a']); assert.deepEqual(g.recordar.map(e=>e.cedula),['b']); assert.deepEqual(g.respondieron.map(e=>e.cedula),['c']); assert.deepEqual(g.graduados.map(e=>e.cedula),['d']);
+  assert.deepEqual(destinatariosVigentes([{...a,r:{estado:1}},b,c,d,f],['a','b','c','d'],'nuevos',direccion,'2026-12-21'),[]);
+  assert.deepEqual(destinatariosVigentes(lista,['a','a','d'],'nuevos',direccion,'2026-12-21').map(e=>e.cedula),['a']);
+});
+test('correos: diagnóstico separa requisitos institucionales, desconocidos y declaraciones', () => {
+  const p={cedula:'0102030405',nombres:'Prueba',apellidos:'Sintética',carrera:'Software',nivel:'Nivel 4',nivelesAprobados:'I, II, III, IV',horasPracticas:100};
+  const datos={perfiles:{[p.cedula]:p},respuestas:{x:{cedula:p.cedula,fecha:100,estado:1,versionEncuesta:23,modalidad:'Examen complexivo',etapaModalidad:'fecha',requisitos:{practicas:'cumplido',ingles:'pendiente'}}},seguimiento:{}};
+  const d=diagnosticoCorreo(unir(datos)[0]);
+  assert.ok(d.cumplidos.includes('Malla curricular')); assert.ok(d.pendientes.some(x=>x.includes('100 de 240'))); assert.ok(d.desconocidos.includes('Vinculación')); assert.ok(d.diferencias.includes('Prácticas')); assert.ok(d.declarados.includes('Inglés: Pendiente')); assert.equal(d.etapa,K.ETAPAS_MODALIDAD['Examen complexivo'].fecha);
+});
