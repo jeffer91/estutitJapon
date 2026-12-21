@@ -119,12 +119,12 @@ test('recorrido completo con las reglas reales', async t => {
     assert.equal(r.find(x=>!x.graduadoDeclarado).tramitePendiente,'firma');
     const matriz=unir(d); assert.equal(destinatariosVigentes(matriz,destinatarios,'nuevos',direccion).length,0);
     assert.ok(destinatarios.every(id=>gruposCorreo(matriz,direccion).respondieron.some(e=>e.cedula===id)));
-    await n.guardarSeguimiento(cedula(35),{respondioCorreo:new Date().toISOString()},'Respuesta directa');
-    await n.guardarSeguimiento(cedula(34),{correoPreparado:new Date().toISOString()},'Preparado');
+    await n.guardarSeguimiento(cedula(39),{respondioCorreo:new Date().toISOString()},'Respuesta directa');
+    await n.guardarSeguimiento(cedula(38),{correoPreparado:new Date().toISOString()},'Preparado');
     const control=unir(await n.sincronizar(null));
-    assert.equal(destinatariosVigentes(control,[cedula(34),cedula(35)],'nuevos',direccion).length,0);
-    assert.ok(gruposCorreo(control,direccion).preparados.some(e=>e.cedula===cedula(34)));
-    assert.ok(gruposCorreo(control,direccion).correoRespondido.some(e=>e.cedula===cedula(35)));
+    assert.equal(destinatariosVigentes(control,[cedula(38),cedula(39)],'nuevos',direccion).length,0);
+    assert.ok(gruposCorreo(control,direccion).preparados.some(e=>e.cedula===cedula(38)));
+    assert.ok(gruposCorreo(control,direccion).correoRespondido.some(e=>e.cedula===cedula(39)));
     await n.restablecerEncuesta(cedula(37), d);
     const actualizado = await n.sincronizar(d);
     assert.ok(actualizado.perfiles[cedula(37)]);
