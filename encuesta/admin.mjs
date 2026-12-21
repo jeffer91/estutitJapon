@@ -15,7 +15,7 @@ import {fusionar, cuerpo, puedeSerExtranjero} from './novedades.mjs?v=23';
 import {bloqueReglas} from './reglas.mjs';
 import {leerCopia, guardarCopia, borrarCopia} from './cache.mjs';
 const vista = document.getElementById('vista'), sesion = document.getElementById('sesion');
-const firebase = () => Promise.all([import('./firebase.mjs'), import('./datos.mjs?v=23')]).then(([f, d]) => ({...f, ...d}));
+const firebase = () => Promise.all([import('./firebase.mjs'), import('./datos.mjs?v=27')]).then(([f, d]) => ({...f, ...d}));
 let api = null, clave = '', datos = null, lista = [], filtros = {}, seccion = 'indicadores', error = e => e.message, reposo;
 const REGLAS_URL = 'https://console.firebase.google.com/project/japon-49890/firestore/rules';
 const MINUTOS = 20;
@@ -186,8 +186,8 @@ function verEstudiantes(l) {
   if (!l.length) return h('section', {class: 'panel'}, h('p', {}, 'Ningún estudiante coincide con los filtros.'));
   const paginas = Math.ceil(l.length / POR_PAGINA); pagina = Math.min(pagina, paginas - 1);
   const ir = n => { pagina = n; contenido(); };
-  return h('section', {class: 'panel'}, tabla(['Estudiante', 'Pendientes', 'Carrera', 'Nivel', 'Matrícula', 'Estado de titulación', 'Modalidad', 'Prácticas', 'Vinculación', 'Inglés', 'Ejes', 'Carpeta', 'Etapa', 'Espera', 'Próximo contacto', 'Responsable'], l.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA).map(e => [
-    h('button', {class: 'enlace', onclick: () => ficha(e.cedula)}, e.nombre, h('small', {}, e.documento, e.extranjero ? ' · extranjero' : '')), h('div', {class: 'col-pendientes'}, pendientesDe(e).some(x => !x.hecho) && h('b', {}, entero(pendientesDe(e).filter(x => !x.hecho).length)), h('button', {type: 'button', class: 'enlace', 'aria-label': 'Agregar pendiente a ' + propio(e.nombre), onclick: () => editarPendiente(e)}, '+ Agregar')), e.carrera, (e.nivel || '').replace('Nivel ', ''), e.situacion === 'sin' ? '' : SITUACION[e.situacion], e.estadoTexto, e.modalidad, horasCorto(e.practicas), horasCorto(e.vinculacion), inglesCorto(e), ejesCorto(e), e.s.carpeta ? 'Entregada' : 'Pendiente', K.RECUPERACION[e.recuperacion], e.espera ? `${e.espera.dias} días` : '', e.s.proximoContacto || '', e.s.responsable || ''])),
+  return h('section', {class: 'panel'}, tabla(['Cédula', 'Estudiante', 'Encuesta', 'Pendientes', 'Carrera', 'Nivel', 'Matrícula', 'Estado de titulación', 'Modalidad', 'Prácticas', 'Vinculación', 'Inglés', 'Ejes', 'Carpeta', 'Etapa', 'Espera', 'Próximo contacto', 'Responsable'], l.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA).map(e => [
+    e.documento || e.cedula, h('button', {class: 'enlace', onclick: () => ficha(e.cedula)}, e.nombre), e.r ? 'Respondió' : 'Sin responder', h('div', {class: 'col-pendientes'}, pendientesDe(e).some(x => !x.hecho) && h('b', {}, entero(pendientesDe(e).filter(x => !x.hecho).length)), h('button', {type: 'button', class: 'enlace', 'aria-label': 'Agregar pendiente a ' + propio(e.nombre), onclick: () => editarPendiente(e)}, '+ Agregar')), e.carrera, (e.nivel || '').replace('Nivel ', ''), e.situacion === 'sin' ? '' : SITUACION[e.situacion], e.estadoTexto, e.modalidad, horasCorto(e.practicas), horasCorto(e.vinculacion), inglesCorto(e), ejesCorto(e), e.s.carpeta ? 'Entregada' : 'Pendiente', K.RECUPERACION[e.recuperacion], e.espera ? `${e.espera.dias} días` : '', e.s.proximoContacto || '', e.s.responsable || ''])),
   paginas > 1 && h('div', {class: 'acciones'}, h('button', {class: 'secundario', disabled: !pagina, onclick: () => ir(pagina - 1)}, 'Anterior'), h('span', {}, `Página ${pagina + 1} de ${paginas}`), h('button', {class: 'secundario', disabled: pagina === paginas - 1, onclick: () => ir(pagina + 1)}, 'Siguiente')));
 }
 
@@ -236,7 +236,7 @@ function ficha(cedula) {
       bloqueF('Situación actual', dl([['Estado de titulación', e.estadoTexto], ['Días de espera', e.espera ? `${e.espera.dias} (${e.espera.proceso.toLowerCase()})` : 'No aplica'], ['Intención de culminar', e.intencion], ...(e.matricula ? [['Saldo', e.matricula.saldo ? `Tenía saldo pendiente en la matriz ${e.matricula.periodo}` : 'Sin saldo']] : [])]),
         e.motivos.length > 0 && h('div', {}, h('p', {class: 'nota'}, 'Pendientes declarados'), h('ul', {class: 'f-lista'}, e.motivos.map(m => h('li', {}, m))))),
       bloqueF('Seguimiento', dl([['Responsable', s.responsable], ['Último contacto', s.ultimoContacto], ['Próximo contacto', s.proximoContacto], ['Invitación a la encuesta', s.invitado], ['Observaciones', s.observaciones]])))],
-    Encuesta: [r?.requisitos && h('section', {class: 'f-bloque'}, h('h3', {}, 'Requisitos que declara'), tabla(['Requisito', 'Declara', 'Según registros', ''], Object.entries(K.EXPEDIENTE_TODOS).filter(([k]) => Object.hasOwn(r.requisitos, k)).map(([k, q]) => [q.nombre, K.ESTADOS_REQUISITO[r.requisitos[k]], K.DECLARA[consta(e, k)] ?? 'Sin dato', difiere(e, k) ? h('b', {class: 'etiqueta error'}, 'No coincide') : '']))),
+    Encuesta: [r && h('button', {class: 'secundario', onclick: ev => { if (confirm(`¿Borrar todas las respuestas de ${nombre} (${cedula})? Se conserva su ficha y seguimiento.`)) ocupado(ev.currentTarget, msg, async () => { await traer(); await api.restablecerEncuesta(cedula, datos); await traer(); d.close(); mostrar(); }, x => error(x)); }}, 'Restablecer encuesta'), r?.requisitos && h('section', {class: 'f-bloque'}, h('h3', {}, 'Requisitos que declara'), tabla(['Requisito', 'Declara', 'Según registros', ''], Object.entries(K.EXPEDIENTE_TODOS).filter(([k]) => Object.hasOwn(r.requisitos, k)).map(([k, q]) => [q.nombre, K.ESTADOS_REQUISITO[r.requisitos[k]], K.DECLARA[consta(e, k)] ?? 'Sin dato', difiere(e, k) ? h('b', {class: 'etiqueta error'}, 'No coincide') : '']))),
       r ? h('div', {class: 'f-columnas'},
       bloqueF('Respuesta', pares([['Fecha', fechaLocal(r.fecha)], ['Estado declarado', r.versionEncuesta === 23 && r.graduadoDeclarado ? 'Graduado' : K.ESTADOS[r.estado]], ['Modalidad', r.modalidad], ['¿Se graduó?', r.versionEncuesta === 23 ? (r.graduadoDeclarado ? 'Sí' : 'No') : ''], ['Incorporación', K.TITULO_ESTADOS[r.tituloEstado]], ['Impedimento', K.IMPEDIMENTOS[r.impedimento]], ['Etapa de titulación', K.ETAPAS_MODALIDAD[r.modalidad]?.[r.etapaModalidad]], ['Trámite', K.TRAMITES[r.tramitePendiente]], ['Otro trámite', r.otroTramite], ['Espera desde', r.esperaDesde], ['Recibió comunicación', r.recibioComunicacion == null ? '' : r.recibioComunicacion ? 'Sí' : 'No'], ['Necesita ayuda', r.necesitaAyuda == null ? '' : r.necesitaAyuda ? 'Sí' : 'No'], ['Motivos', (r.motivos || []).join(', ')], ['Otro motivo', r.otroMotivo], ['Intención de culminar', r.intencion],
         ...Object.keys(K.FECHAS).map(f => [K.etiquetaFecha(f, r.estado).replace('aprobaste tu', 'aprobó su').replace('tu incorporación', 'su incorporación'), r[f]])])),
@@ -478,13 +478,13 @@ function verCorreos(l) {
     const filas=ids.map(id=>actuales.get(id)).filter(Boolean).map(e=>{
       const d=diagnosticoCorreo(e), puede=!consultando&&permitidos.has(e.cedula);
       return [!consultando&&h('input',{type:'checkbox',class:'casilla',checked:puede&&elegidos.has(e.cedula),disabled:!puede,'aria-label':'Incluir a '+propio(e.nombre),onchange:ev=>{if(ev.target.checked)elegidos.add(e.cedula);else elegidos.delete(e.cedula);rotulos();}}),
-        h('button',{class:'enlace',onclick:()=>ficha(e.cedula)},propio(e.nombre)),
+        e.documento || e.cedula, h('button',{class:'enlace',onclick:()=>ficha(e.cedula)},propio(e.nombre)),
         h('div',{},h('span',{class:e.r?'estado-si':'estado-no'},e.r?'Respondió':'No ha respondido'),e.fechaRespuesta&&h('small',{class:'f-linea'},e.fechaRespuesta)),
         h('div',{class:'correo-diagnostico'},h('b',{},d.etapa),d.modalidad&&h('small',{class:'f-linea'},d.modalidad),d.recuperacion&&h('small',{class:'f-linea'},d.recuperacion)),
         h('div',{class:'correo-diagnostico'},detalle('Tiene',d.cumplidos,'estado-si'),detalle('Le falta',d.pendientes,'estado-no'),detalle('Sin verificar',d.desconocidos,'nota'),detalle('Declara',d.declarados,'nota'),detalle('Diferencia por revisar',d.diferencias,'estado-no')),
         direccion(e)||'Sin correo',e.s.invitado||'Nunca',puede?h('div',{class:'f-acciones-fila'},ver(e),h('button',{type:'button',class:'enlace',onclick:()=>abrir([e.cedula],'uno')},'Abrir')):h('span',{class:'nota'},'No enviar')];
     }).map(f=>consultando?f.slice(1):f);
-    const headers=['Estudiante','Encuesta','Etapa / modalidad','Requisitos','Correo','Última invitación','Acciones'];
+    const headers=['Cédula','Estudiante','Encuesta','Etapa / modalidad','Requisitos','Correo','Última invitación','Acciones'];
     lugar.replaceChildren(tabla(consultando?headers:['Enviar',...headers],filas));
   }
   pintarTabla();rotulos();
