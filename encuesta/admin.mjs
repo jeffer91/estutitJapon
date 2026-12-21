@@ -195,6 +195,18 @@ function indicadoresReq(e) {
   return h('div',{class:'req-ind-wrap'},h('div',{class:'req-ind-grid'},estados.map(x=>x.nodo)),h('small',{class:'req-ind-total'},estados.filter(x=>x.clase==='si').length+'/'+estados.length+' verificados'));
 }
 const leyendaReq = () => h('div',{class:'req-leyenda'},REQ_IND.map(([,s,n])=>h('span',{},h('b',{},s), ' '+n)),h('span',{},' · Verde: cumplido · Rojo: pendiente · Gris: sin verificar · Amarillo: diferencia'));
+function botonEnviadoManual(e) {
+  if(e.r || e.graduado || e.s.respondioCorreo || (e.s.invitado && !e.s.correoPreparado)) return false;
+  return h('button',{type:'button',class:'enlace',onclick:ev=>{
+    if(!confirm('¿Confirmas que ya enviaste el correo a '+e.nombre+'?'))return;
+    ocupado(ev.currentTarget,document.getElementById('general'),async()=>{
+      await traer(); const actual=lista.find(x=>x.cedula===e.cedula);
+      if(!actual)throw new Error('No se encontró el expediente.');
+      if(!actual.s.invitado || actual.s.correoPreparado) await api.guardarSeguimiento(e.cedula,{correoPreparado:null,invitado:K.hoy(),ultimoContacto:K.hoy(),invitadoFechaHora:new Date().toISOString(),invitaciones:(Number(actual.s.invitaciones)||(actual.s.invitado?1:0))+1},'Envío confirmado manualmente');
+      await traer();mostrar();aviso(document.getElementById('general'),'Envío registrado en Firebase.');
+    },x=>error(x));
+  }},'Marcar como enviado');
+}
 function botonRespuestaCorreo(e) {
   return h('button',{type:'button',class:'enlace',onclick:ev=>{
     const quitar=!!e.s.respondioCorreo;
@@ -215,7 +227,7 @@ function verEstudiantes(l) {
   const paginas = Math.ceil(l.length / POR_PAGINA); pagina = Math.min(pagina, paginas - 1);
   const ir = n => { pagina = n; contenido(); };
   return h('section', {class: 'panel'}, leyendaReq(), tabla(['Cédula', 'Estudiante', 'Encuesta', 'Pendientes', 'Carrera', 'Nivel', 'Matrícula', 'Estado de titulación', 'Modalidad', 'Requisitos', 'Etapa', 'Espera', 'Próximo contacto', 'Responsable', 'Acciones'], l.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA).map(e => [
-    e.documento || e.cedula, h('button', {class: 'enlace', onclick: () => ficha(e.cedula)}, e.nombre), e.r ? 'Respondió' : 'Sin responder', h('div', {class: 'col-pendientes'}, pendientesDe(e).some(x => !x.hecho) && h('b', {}, entero(pendientesDe(e).filter(x => !x.hecho).length)), h('button', {type: 'button', class: 'enlace', 'aria-label': 'Agregar pendiente a ' + propio(e.nombre), onclick: () => editarPendiente(e)}, '+ Agregar')), e.carrera, (e.nivel || '').replace('Nivel ', ''), e.situacion === 'sin' ? '' : SITUACION[e.situacion], e.estadoTexto, e.modalidad, indicadoresReq(e), K.RECUPERACION[e.recuperacion], e.espera ? `${e.espera.dias} días` : '', e.s.proximoContacto || '', e.s.responsable || '', h('div',{class:'f-acciones-fila'},botonRespuestaCorreo(e),botonBorrarEncuesta(e))])),
+    e.documento || e.cedula, h('button', {class: 'enlace', onclick: () => ficha(e.cedula)}, e.nombre), e.r ? 'Respondió' : 'Sin responder', h('div', {class: 'col-pendientes'}, pendientesDe(e).some(x => !x.hecho) && h('b', {}, entero(pendientesDe(e).filter(x => !x.hecho).length)), h('button', {type: 'button', class: 'enlace', 'aria-label': 'Agregar pendiente a ' + propio(e.nombre), onclick: () => editarPendiente(e)}, '+ Agregar')), e.carrera, (e.nivel || '').replace('Nivel ', ''), e.situacion === 'sin' ? '' : SITUACION[e.situacion], e.estadoTexto, e.modalidad, indicadoresReq(e), K.RECUPERACION[e.recuperacion], e.espera ? `${e.espera.dias} días` : '', e.s.proximoContacto || '', e.s.responsable || '', h('div',{class:'f-acciones-fila'},botonEnviadoManual(e),botonRespuestaCorreo(e),botonBorrarEncuesta(e))])),
   paginas > 1 && h('div', {class: 'acciones'}, h('button', {class: 'secundario', disabled: !pagina, onclick: () => ir(pagina - 1)}, 'Anterior'), h('span', {}, `Página ${pagina + 1} de ${paginas}`), h('button', {class: 'secundario', disabled: pagina === paginas - 1, onclick: () => ir(pagina + 1)}, 'Siguiente')));
 }
 
@@ -426,7 +438,7 @@ function verCorreos(l) {
   const recarga = k => ev => { correo[k] = ev.target.value; paginaCorreo=0; contenido(); };
   const enlaceDe = e => enlaceOutlook({to: direccion(e), subject: correo.asunto, body: mensajePara(e)});
   const abrirB = h('button', {type:'button'}), marcar = h('button',{type:'button',class:'secundario'}), copiar = h('button',{type:'button',class:'secundario'},'Copiar direcciones');
-  const marcaSel = () => sel().filter(e=>abiertos.has(e.cedula)||e.s.correoPreparado);
+  const marcaSel = () => ids.filter(id=>elegidos.has(id)||abiertos.has(id)).map(id=>actuales.get(id)).filter(e=>e&&(abiertos.has(e.cedula)||e.s.correoPreparado));
   const rotulos = () => {
     const n = sel().length, m = marcaSel().length;
     abrirB.textContent = correo.modo === 'uno' ? `Abrir ${n} ${n === 1 ? 'correo' : 'correos'} en Outlook` : `Abrir un correo para ${n} en Outlook`;
@@ -497,7 +509,7 @@ function verCorreos(l) {
         h('div',{},h('span',{class:e.r?'estado-si':'estado-no'},e.r?'Respondió':'No ha respondido'),e.fechaRespuesta&&h('small',{class:'f-linea'},e.fechaRespuesta)),
         h('div',{class:'correo-diagnostico'},h('b',{},d.etapa),d.modalidad&&h('small',{class:'f-linea'},d.modalidad),d.recuperacion&&h('small',{class:'f-linea'},d.recuperacion)),
         indicadoresReq(e),
-        direccion(e)||'Sin correo',h('div',{},e.s.correoPreparado?'Preparado':e.s.invitado||'Nunca',e.s.invitado&&h('small',{class:'f-linea'},(e.s.invitaciones||1)+' envío(s)')),puede?h('div',{class:'f-acciones-fila'},ver(e),botonRespuestaCorreo(e),grupo!=='preparados'&&h('button',{type:'button',class:'enlace',onclick:()=>abrir([e.cedula],'uno')},'Abrir')):h('div',{class:'f-acciones-fila'},h('span',{class:'nota'},'No enviar'),botonRespuestaCorreo(e),botonBorrarEncuesta(e))];
+        direccion(e)||'Sin correo',h('div',{},e.s.correoPreparado?'Preparado':e.s.invitado||'Nunca',e.s.invitado&&h('small',{class:'f-linea'},(e.s.invitaciones||1)+' envío(s)')),puede?h('div',{class:'f-acciones-fila'},ver(e),botonEnviadoManual(e),botonRespuestaCorreo(e),grupo!=='preparados'&&h('button',{type:'button',class:'enlace',onclick:()=>abrir([e.cedula],'uno')},'Abrir')):h('div',{class:'f-acciones-fila'},h('span',{class:'nota'},'No enviar'),botonEnviadoManual(e),botonRespuestaCorreo(e),botonBorrarEncuesta(e))];
     }).map(f=>consultando?f.slice(1):f);
     const headers=['Cédula','Estudiante','Encuesta','Etapa / modalidad','Requisitos','Correo','Última invitación','Acciones'];
     lugar.replaceChildren(tabla(consultando?headers:['Enviar',...headers],filas));
