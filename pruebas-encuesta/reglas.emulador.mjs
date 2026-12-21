@@ -117,8 +117,13 @@ test('recorrido completo con las reglas reales', async t => {
     const d = await n.sincronizar(previo), r = Object.values(d.respuestas).filter(x=>x.versionEncuesta===23);
     assert.equal(r.length,2); assert.equal(r.find(x=>x.graduadoDeclarado).satisfaccion.general,4);
     assert.equal(r.find(x=>!x.graduadoDeclarado).tramitePendiente,'firma');
-    const lista=unir(d); assert.equal(destinatariosVigentes(lista,destinatarios,'nuevos',direccion).length,0);
-    assert.ok(destinatarios.every(id=>gruposCorreo(lista,direccion).respondieron.some(e=>e.cedula===id)));
+    const matriz=unir(d); assert.equal(destinatariosVigentes(matriz,destinatarios,'nuevos',direccion).length,0);
+    assert.ok(destinatarios.every(id=>gruposCorreo(matriz,direccion).respondieron.some(e=>e.cedula===id)));
+    await n.restablecerEncuesta(cedula(37), d);
+    const actualizado = await n.sincronizar(d);
+    assert.ok(actualizado.perfiles[cedula(37)]);
+    assert.ok(!Object.values(actualizado.respuestas).some(x=>x.cedula===cedula(37)));
+    assert.ok(Object.values(actualizado.respuestas).some(x=>x.cedula===cedula(36)));
   });
 
 });
