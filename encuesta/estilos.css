@@ -174,3 +174,8 @@ pre{background:#f6f5fa;border:1px solid var(--linea);border-radius:8px;padding:1
 .admin .tabla .borrar-encuesta{color:#b91c1c;font-weight:600;text-decoration:underline;white-space:normal}
 
 .admin .correo-tabla th:nth-child(2),.admin .correo-tabla td:nth-child(2),.admin .tabla th:first-child,.admin .tabla td:first-child{white-space:nowrap;overflow-wrap:normal;word-break:normal;min-width:76px;font-variant-numeric:tabular-nums}
+
+/* V37: acciones compactas de correo */
+.correo-tabla .f-acciones-fila{display:grid;grid-template-columns:repeat(2,28px);gap:3px;align-items:center;justify-content:start;min-width:59px}
+.correo-tabla button.accion-icono{display:inline-flex;align-items:center;justify-content:center;width:28px;height:26px;min-width:0;min-height:0;padding:0;margin:0;border:1px solid #d5cce1;border-radius:5px;background:#f4effa;color:#593487;font-size:16px;line-height:1;text-decoration:none;font-weight:700;box-shadow:none}
+.correo-tabla button.accion-enviado{background:#e3f3e8;color:#17643a;border-color:#b8ddc4}.correo-tabla button.accion-respuesta{background:#e5effc;color:#245da8;border-color:#bfd5ef}.correo-tabla button.accion-borrar{background:#fce8e8;color:#a52a2a;border-color:#e9baba}.correo-tabla button.accion-icono:hover{filter:brightness(.92)}
