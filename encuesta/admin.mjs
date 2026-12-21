@@ -372,15 +372,8 @@ const LOTE_CORREO = 10, ENCUESTA_URL = new URL('./', location.href.split(/[?#]/)
 const correo = {grupo: 'nuevos', cual: 'correoInstitucional', modo: 'uno', asunto: 'IMPORTANTE: requisitos pendientes de titulación - Universitario Japón', horario: 'de lunes a viernes, de 8:00 a 17:00', firma: null,
   texto: `{nombre}\nCarrera: {carrera}\n\nReciba un cordial saludo. Soy el {yo}, del {cargo}. {pendientes}\n\n**Muy importante: si no completa todos los requisitos y aprueba su titulación, no podrá graduarse.**\n\n{proceso}\n\nLe solicito actualizar el estado de su expediente en este formulario:\n${ENCUESTA_URL}\n\nSi algún requisito está mal registrado, con gusto le ayudamos a validarlo. Estoy para ayudarle de forma personalizada.\n\nAtención: {horario}, al {telefono}.\nNovedades: {correo}\n\nAtentamente,\n{yo}\n{area}\nUniversitario Japón`};
 // Los datos de quien firma se guardan en el expediente privado, no en el código. El enlace de acceso puede traerlos la primera vez.
-const FIRMA = {yo: 'Tu nombre', cargo: 'Área', telefono: 'Tu teléfono', correo: 'Tu correo'};
-function firma() {
-  if (correo.firma) return correo.firma;
-  const g = datos.seguimiento.firma, u = new URLSearchParams(location.hash.slice(1));
-  const propia = g?.v === 2 ? g : {}; // lo guardado antes decía «Coordinación»
-  return correo.firma = Object.fromEntries(Object.keys(FIRMA).map(k => [k, propia[k] ?? u.get(k)?.slice(0, 120) ?? (k === 'cargo' ? 'área de Titulación' : g?.[k] ?? '')]));
-}
-const firmaCambio = () => datos.seguimiento.firma?.v !== 2 || Object.keys(FIRMA).some(k => (datos.seguimiento.firma?.[k] ?? '') !== firma()[k]);
-async function guardarFirma() { if (!firmaCambio()) return; const x = {...firma(), v: 2}; await api.guardarFirma(x); datos.seguimiento.firma = {...x, cedula: 'firma'}; guardarCopia(clave, datos); }
+const FIRMA_FIJA = Object.freeze({yo:'Jefferson Villarreal', cargo:'área de Titulación', telefono:'0984082332', correo:'proyectostitulacion@itsjapon.edu.ec'});
+const firma = () => FIRMA_FIJA;
 const enlaceOutlook = p => 'https://outlook.office.com/mail/deeplink/compose?' + Object.entries(p).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 const direccion = e => correo.cual === 'correoPersonal' ? e.correoPersonal || e.correoInstitucional : e.correoInstitucional || e.correoPersonal;
 const cartaPara = e => componer(correo.texto, {...firma(), horario: correo.horario, area: firma().cargo.replace(/^./, c => c.toUpperCase()), nombre: e ? propio(`${e.nombres} ${e.apellidos}`) : '', carrera: e ? K.carreraLegible(e.carrera) : '', pendientes: textoPendientes(e ? loQueFalta(e) : []), proceso: textoProceso(e)});
@@ -412,11 +405,7 @@ function verCorreos(l) {
     marcar.textContent = `Ya envié: marcar ${m}`;
     abrirB.disabled = copiar.disabled = bloqueado || !n; marcar.disabled = bloqueado || !m;
   };
-  const validarFirma = () => {
-    const vacios = Object.entries(FIRMA).filter(([k])=>!firma()[k].trim()).map(x=>x[1]);
-    if (!vacios.length) return true;
-    firmaPanel.open = true; firmaPanel.scrollIntoView({block:'nearest'}); aviso(fMsg, `Completa primero: ${vacios.join(', ')}.`, 'error'); return false;
-  };
+  const validarFirma = () => true;
   const vigentes = async solicitados => {
     const a = api;
     await traer(); if (!api || api !== a || seccion !== 'correos' || grupo !== correo.grupo || !lugar.isConnected) throw new Error('La vista cambió; vuelve a seleccionar los estudiantes.');
@@ -453,7 +442,7 @@ function verCorreos(l) {
       }
       cerrar();
       aviso(msg, `${n} destinatarios preparados. ${solicitados.length-v.length} excluidos por respuesta, graduación o cambio de invitación.${v.length>n?' Algunas ventanas fueron bloqueadas.':''} Revisa y envía en Outlook; marca únicamente los enviados.`, v.length>n?'error':'');
-      if(n) guardarFirma().catch(()=>{});
+
     } catch(e) { cerrar(); aviso(msg,'No se abrieron nuevas invitaciones: '+error(e),'error'); }
     finally { bloqueado=false; rotulos(); }
   };
@@ -467,9 +456,6 @@ function verCorreos(l) {
   },e=>e.message).then(rotulos);
   const muestra=h('div',{class:'detalle',hidden:true});
   const ver=e=>h('button',{type:'button',class:'enlace',onclick:()=>{const hoja=h('div',{class:'carta'}), copia=h('button',{type:'button',class:'secundario'},'Copiar con negrita y subrayado'), cMsg=aviso0();hoja.innerHTML=enHtml(cartaPara(e));copia.onclick=()=>ocupado(copia,cMsg,async()=>{await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([enHtml(cartaPara(e))],{type:'text/html'}),'text/plain':new Blob([mensajePara(e)],{type:'text/plain'})})]);aviso(cMsg,'Copiado.');},()=> 'No se pudo copiar.');muestra.hidden=false;muestra.replaceChildren(h('h3',{},`Correo para ${propio(e.nombre)}`),hoja,cMsg,copia);muestra.scrollIntoView({block:'nearest'});}},'Ver');
-  const datosFirma=h('div',{class:'rejilla correo-firma-campos'},Object.entries(FIRMA).map(([k,t])=>campo(t,h('input',{value:firma()[k],maxlength:120,oninput:ev=>{firma()[k]=ev.target.value;}}))),campo('Cuándo atiendes',h('input',{value:correo.horario,maxlength:120,oninput:cambia('horario')})));
-  const fMsg=aviso0(),fB=h('button',{type:'button',class:'secundario'},'Guardar mis datos'); fB.onclick=()=>ocupado(fB,fMsg,async()=>{await guardarFirma();aviso(fMsg,'Guardado.');},e=>error(e));
-  const firmaPanel=h('details',{class:'correo-firma'},h('summary',{},'Quién escribe · ',Object.values(firma()).every(v=>v.trim())?'Editar datos':'Completar datos'),datosFirma,fMsg,h('div',{class:'acciones'},fB));
   const estadoConexion=h('span',{class:'nota correo-conexion'},ultimaSincronizacion?'Firebase · actualizado '+new Date(ultimaSincronizacion).toLocaleTimeString('es-EC',{timeZone:'America/Guayaquil',hour:'2-digit',minute:'2-digit'}):'Firebase · pendiente de verificar');
   const lugar=h('div',{class:'correo-tabla'});
   const detalle=(titulo,items,clase)=>items.length?h('div',{class:clase},h('b',{},titulo+': '),items.join('; ')):false;
@@ -493,7 +479,7 @@ function verCorreos(l) {
   return [h('section',{class:'panel correo-compacto'},
     h('div',{class:'correo-cabecera'},h('h2',{},'Escribir a los estudiantes'),h('ul',{class:'resumen'},[[grupos.nuevos.length,'Por invitar'],[sinResponder,'Invitados sin responder'],[grupos.respondieron.length,'Ya respondieron'],[grupos.graduados.length,'Graduados sin respuesta']].map(([n,t])=>h('li',{},h('b',{},entero(n)),t)))),
     h('div',{class:'rejilla correo-opciones'},selectorGrupo,campo('Correo',selector({onchange:recarga('cual')},[['correoInstitucional','Institucional'],['correoPersonal','Personal']],null,correo.cual)),!consultando&&campo('Forma de envío',selector({onchange:recarga('modo')},[['uno','Un correo por estudiante'],['grupo','Un solo correo en copia oculta']],null,correo.modo))),
-    !consultando&&firmaPanel,h('div',{class:'acciones'},estadoConexion,h('button',{type:'button',class:'enlace',onclick:actualizarCorreo},'Actualizar datos'))),
+    h('div',{class:'acciones'},estadoConexion,h('button',{type:'button',class:'enlace',onclick:actualizarCorreo},'Actualizar datos'))),
     h('section',{class:'panel correo-lista'},h('h2',{},consultando?`${entero(cola.length)} estudiantes · solo consulta`:lote.length?`Siguiente grupo: ${lote.length} de ${entero(cola.length)}`:'No hay correos pendientes'),
       lote.length?[!consultando&&h('div',{class:'acciones'},abrirB,marcar,correo.modo==='grupo'&&copiar),msg,marcaMsg,muestra,lugar,
       consultando&&paginas>1&&h('div',{class:'acciones'},h('button',{class:'secundario',disabled:paginaCorreo===0,onclick:()=>{paginaCorreo--;contenido();}},'Anterior'),h('span',{},`Página ${paginaCorreo+1} de ${paginas}`),h('button',{class:'secundario',disabled:paginaCorreo===paginas-1,onclick:()=>{paginaCorreo++;contenido();}},'Siguiente'))]:h('p',{},'No hay estudiantes en este grupo con los filtros actuales.'))];
