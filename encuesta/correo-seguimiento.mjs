@@ -11,7 +11,7 @@ export function gruposCorreo(lista, direccion, dia = hoy()) {
   const limite = new Date(dia+'T00:00:00Z'); limite.setUTCDate(limite.getUTCDate()-7);
   const corte = limite.toISOString().slice(0,10);
   const unicos = (filas, excluir = new Set()) => { vistos.clear(); return filas.filter(e=>{const k=normal(e);if(excluir.has(k)||vistos.has(k))return false;vistos.add(k);return true;}); };
-  const respondidos = new Set(lista.filter(e=>e.r || e.graduado || (e.s.invitado && e.s.invitado>corte)).map(normal).filter(Boolean));
+  const respondidos = new Set(lista.filter(e=>e.r || e.graduado || e.s.respondioCorreo || e.s.correoPreparado || (e.s.invitado && e.s.invitado>corte)).map(normal).filter(Boolean));
   return {nuevos:unicos(elegibles.filter(e => !e.s.invitado && !e.s.correoPreparado), usados),
     preparados:unicos(elegibles.filter(e=>e.s.correoPreparado)),
     recordar:unicos(elegibles.filter(e => !e.s.correoPreparado && e.s.invitado && e.s.invitado <= corte).sort((a,b) => a.s.invitado.localeCompare(b.s.invitado)),respondidos),
