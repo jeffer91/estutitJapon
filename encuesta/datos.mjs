@@ -1,5 +1,5 @@
 // Acceso a Firestore (SDK lite). Recibe el SDK para poder probarse con el emulador.
-import {validarRespuesta, ETAPA_POR_ESTADO} from './catalogo.mjs?v=22';
+import {validarRespuesta, ETAPA_POR_ESTADO} from './catalogo.mjs?v=23';
 import * as c from './cripto.mjs';
 export const COL = {
   perfiles: 'estutit_encuesta_perfiles', respuestas: 'estutit_encuestas', seguimiento: 'estutit_seguimiento',
@@ -98,7 +98,7 @@ export async function administracion(fs, db, claveTexto) {
             const s = d.data(), fecha = s.fecha.toMillis();
             let r = null;
             for (const llave of privadas) {
-              try { r = validarRespuesta(await c.abrirSobre(llave, s), '2100-01-01').respuesta; break; } catch { /* no corresponde a esta llave */ }
+              try { const abierto = await c.abrirSobre(llave, s); r = validarRespuesta(abierto, abierto.versionEncuesta === 23 ? new Date(fecha).toLocaleDateString('en-CA', {timeZone: 'America/Guayaquil'}) : '2100-01-01').respuesta; break; } catch { /* no corresponde a esta llave */ }
             }
             b.delete(fs.doc(db, COL.respuestas, d.id));
             if (!r || !estado.perfiles[r.cedula]) { total.descartadas++; continue; }
@@ -237,3 +237,4 @@ export async function comprobarReglas(fs, db) {
   }
   return abiertas;
 }
+

@@ -1,7 +1,7 @@
 // Correo personalizado: qué le falta a cada estudiante según lo que consta. Cálculos puros.
 // Solo se afirma lo que tiene respaldo: si no hay dato de un requisito, no se menciona.
-import {MODALIDADES_ACTIVAS} from './catalogo.mjs?v=22';
-import {CURSOS, EJES} from './matriz.mjs?v=22';
+import {MODALIDADES_ACTIVAS} from './catalogo.mjs?v=23';
+import {CURSOS, EJES} from './matriz.mjs?v=23';
 const unir = l => l.length > 1 ? `${l.slice(0, -1).join(', ')} y ${l.at(-1)}` : l[0] ?? '';
 export function loQueFalta(e) {
   const r = e.revision ?? {}, doc = k => !e.s.carpeta && !!r.faltan?.includes(k), avanza = k => ['proceso', 'cero'].includes(e.req[k]), x = [];
@@ -38,4 +38,5 @@ export function consta(e, k) {
   return {malla: () => e.revision?.materias ? 'pendiente' : fase(e.req.niveles), practicas: () => con(fase(e.req.practicas), 'practicas'), vinculacion: () => con(fase(e.req.vinculacion), 'vinculacion'), ingles: () => con(fase(e.req.ingles), 'idiomas'), ejes: () => con(fase(e.req.ejes), 'ejes'),
     adeudar: () => falta('adeudar') ? 'pendiente' : '', libro: () => falta('libro') ? 'pendiente' : '', titulacion: () => e.titulacion ? (e.titulacion.estado === 'aprobado' ? 'cumplido' : 'proceso') : '', carpeta: () => e.s.carpeta ? 'cumplido' : ''}[k]?.() ?? '';
 }
-export const difiere = (e, k) => { const a = e.r?.requisitos?.[k], b = consta(e, k); return !!a && a !== 'na' && !!b && (a === 'cumplido') !== (b === 'cumplido'); };
+export const difiere = (e, k) => { const a = e.r?.requisitos?.[k], b = consta(e, k); return !!a && !['na', 'desconoce'].includes(a) && !!b && (a === 'cumplido') !== (b === 'cumplido'); };
+

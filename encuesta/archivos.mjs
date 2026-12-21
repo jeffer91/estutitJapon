@@ -1,6 +1,6 @@
 // Reconoce los reportes del sistema académico y toma solo lo que sirve para titulación. Cálculos puros.
-import {idDocumento, normalizarDocumento} from './catalogo.mjs?v=22';
-import {esMatriz} from './matriz.mjs?v=22';
+import {idDocumento, normalizarDocumento} from './catalogo.mjs?v=23';
+import {esMatriz} from './matriz.mjs?v=23';
 const norma = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
 const limpio = t => String(t ?? '').replace(/\s+/g, ' ').trim();
 const columnas = f => { const c = {}; for (const k of Object.keys(f ?? {})) c[norma(k)] ??= k; return c; };
@@ -60,3 +60,4 @@ export function situacionMatricula(p, periodo) {
   if (m?.periodo === periodo && !m.retirado) return m.nivel === 'Nivel 4' ? 'cuarto' : 'otro';
   return (p.nivelesAprobados || '').split(', ').includes('IV') ? 'termino' : 'fuera';
 }
+

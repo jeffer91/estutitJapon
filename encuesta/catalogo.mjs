@@ -8,7 +8,7 @@ export const ESTADOS = {
   6: 'Aprobé mi modalidad y espero fecha de incorporación',
   7: 'Ya recibí la fecha de incorporación por correo',
   8: 'Me incorporé, pero espero mi título',
-  9: 'Ya me gradué y recibí mi título',
+  9: 'Ya me gradué',
   10: 'Desconozco mi estado actual',
   11: 'Declara cumplidos todos los requisitos'
 };
@@ -98,6 +98,7 @@ export const diasEntre = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Da
 export function espera(r, dia = hoy()) {
   if (!r) return null;
   const cuenta = (proceso, desde, hasta) => esFecha(desde) && esFecha(hasta) ? {proceso, dias: Math.max(0, diasEntre(desde, hasta))} : null;
+  if (r.versionEncuesta === 23 && r.tramitePendiente) return cuenta(TRAMITES[r.tramitePendiente], r.esperaDesde, dia);
   switch (r.estado) {
     case 4: return cuenta('Espera de fecha de defensa', r.fechaRequisitos, r.fechaNotificacion || dia);
     case 5: return cuenta('Defensa ya notificada', r.fechaRequisitos, r.fechaNotificacion);
@@ -135,6 +136,7 @@ const entero = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
 export function validarRespuesta(x, dia = hoy()) {
   const errores = [], r = {};
   if (!x || typeof x !== 'object') return {respuesta: null, errores: ['Respuesta vacía']};
+  if (x.versionEncuesta === 23) return validarEncuestaActual(x, dia);
   if (!cedulaConFormato(x.cedula)) errores.push('Cédula no válida');
   if (x.requisitos) return validarExpediente(x, errores);
   if (!Object.hasOwn(PREGUNTAS, x.estado) || !Number.isInteger(x.estado)) return {respuesta: null, errores: [...errores, 'Selecciona tu estado de titulación']};
@@ -187,4 +189,83 @@ function validarExpediente(x, errores) {
   const faltan = Object.keys(EXPEDIENTE).filter(k => ['proceso', 'pendiente'].includes(requisitos[k]));
   const respuesta = {cedula: x.cedula, estado: faltan.length ? 1 : 11, consentimiento, modalidad: x.modalidad, requisitos, motivos: faltan.length ? faltan.map(k => EXPEDIENTE[k].motivo) : [NINGUNO], otroMotivo: '', observaciones: texto(x.observaciones, 1500)};
   return {respuesta: errores.length ? null : respuesta, errores};
+}
+
+
+// Encuesta v23: rutas explícitas. Los formatos históricos se siguen validando por separado.
+export const MODALIDADES_GRADUADOS = ['Examen complexivo', 'Artículo científico', 'Proyecto experimental', 'Ensayo académico', 'Trabajo de Integración Curricular'];
+export const ASPECTOS_ACTUALES = {informacion: 'Información sobre el proceso', titulacion: 'Atención de Titulación', secretaria: 'Atención de Secretaría', docentes: 'Apoyo de los docentes', general: 'Satisfacción general'};
+export const ESTADOS_REQUISITO = {...DECLARA, desconoce: 'No sé'};
+export const REQUISITOS_ACTUALES = {
+  malla: {...EXPEDIENTE.malla}, practicas: {...EXPEDIENTE.practicas, nombre: 'Prácticas preprofesionales'},
+  vinculacion: {...EXPEDIENTE.vinculacion, nombre: 'Vinculación con la sociedad'},
+  ingles: {...EXPEDIENTE.ingles, nombre: 'Certificado de inglés'}, ejes: {...EXPEDIENTE.ejes, nombre: 'Ejes transversales'},
+  convalidacion: {...EXPEDIENTE.convalidacion}, adeudar: {...EXPEDIENTE.adeudar}, libro: {...EXPEDIENTE.libro},
+  carpeta: {...EXPEDIENTE.carpeta}, medico: {nombre: 'Certificado médico para la defensa', motivo: 'Certificado médico', opcional: true}
+};
+export const EXPEDIENTE_TODOS = {...EXPEDIENTE, ...REQUISITOS_ACTUALES};
+export const opcionesActuales = k => Object.keys(ESTADOS_REQUISITO).filter(d => d !== 'na' || REQUISITOS_ACTUALES[k]?.opcional);
+export const IMPEDIMENTOS = {requisitos: 'Tengo requisitos pendientes', titulacion: 'No he culminado mi modalidad de titulación', ambos: 'Me faltan requisitos y titulación', tramites: 'Ya cumplí todo y espero trámites institucionales', desconoce: 'No sé qué me falta'};
+export const ETAPAS_MODALIDAD = {
+  'Examen complexivo': {inicio: 'No he iniciado el seminario', seminario: 'Estoy cursando el seminario', banco: 'Espero el banco de preguntas', preparacion: 'Me preparo para el examen', fecha: 'Espero la fecha del examen', teorico: 'Me falta aprobar el examen teórico', practico: 'Me falta aprobar el componente práctico', segunda: 'Debo rendir una segunda oportunidad', aprobado: 'Ya aprobé ambos componentes'},
+  'Artículo científico': {inicio: 'No he iniciado el seminario', tema: 'Me falta definir el tema', tutor: 'Espero asignación de tutor', desarrollo: 'Estoy desarrollando el artículo', aprobacion: 'Espero la aprobación del tutor', publicacion: 'Me falta publicar el artículo', fecha: 'Espero la fecha de defensa', segunda: 'Debo rendir una segunda oportunidad', aprobado: 'Ya aprobé la modalidad'},
+  'Proyecto experimental': {inicio: 'No he iniciado el seminario', anteproyecto: 'Me falta aprobar el anteproyecto', desarrollo: 'Estoy desarrollando el proyecto', anillado: 'Me falta entregar el anillado', banco: 'Espero el banco de preguntas', fecha: 'Espero rendir el examen', segunda: 'Debo rendir una segunda oportunidad', aprobado: 'Ya aprobé la modalidad'}
+};
+export const TRAMITES = {validacion: 'Validación de mis requisitos', fecha: 'Fecha de examen o defensa', notas: 'Registro de calificaciones', acta: 'Generación del acta de grado', firma: 'Convocatoria para firmar el acta', incorporacion: 'Fecha de incorporación', registro: 'Registro de mi título', otro: 'Otro trámite'};
+export const TITULO_ESTADOS = {incorporado: 'Ya me incorporé y recibí mi título', pendiente: 'Ya me gradué, pero aún no me incorporo'};
+export const necesitaRequisitos = i => ['requisitos', 'ambos', 'desconoce'].includes(i);
+export const necesitaEtapa = i => ['titulacion', 'ambos', 'desconoce'].includes(i);
+export function validarEncuestaActual(x, dia = hoy()) {
+  const errores = [], r = {versionEncuesta: 23, cedula: x.cedula, consentimiento: texto(x.consentimiento, 20)};
+  if (!cedulaConFormato(r.cedula)) errores.push('Cédula no válida');
+  if (!r.consentimiento) errores.push('Falta aceptar el tratamiento de datos');
+  if (typeof x.graduadoDeclarado !== 'boolean') errores.push('Indique si ya se graduó');
+  r.graduadoDeclarado = x.graduadoDeclarado;
+  const permitidas = x.graduadoDeclarado ? MODALIDADES_GRADUADOS : [...MODALIDADES_ACTIVAS, SIN_MODALIDAD];
+  if (!permitidas.includes(x.modalidad)) errores.push('Seleccione su modalidad de titulación'); else r.modalidad = x.modalidad;
+  r.observaciones = texto(x.observaciones, 1500);
+  if (x.graduadoDeclarado === true) {
+    r.estado = 9;
+    if (!Object.hasOwn(TITULO_ESTADOS, x.tituloEstado)) errores.push('Indique si ya se incorporó'); else r.tituloEstado = x.tituloEstado;
+    r.satisfaccion = {};
+    for (const [k, nombre] of Object.entries(ASPECTOS_ACTUALES)) {
+      if (entero(x.satisfaccion?.[k], 1, 5)) r.satisfaccion[k] = x.satisfaccion[k]; else errores.push('Califique: ' + nombre);
+    }
+    if (entero(x.nps, 0, 10)) r.nps = x.nps; else errores.push('Indique si recomendaría el instituto');
+    r.mejora = texto(x.mejora, 1500);
+  } else if (x.graduadoDeclarado === false) {
+    r.estado = 10; r.motivos = [];
+    if (!Object.hasOwn(IMPEDIMENTOS, x.impedimento)) errores.push('Indique qué le impide graduarse'); else r.impedimento = x.impedimento;
+    if (necesitaRequisitos(r.impedimento)) {
+      r.requisitos = {};
+      for (const [k, q] of Object.entries(REQUISITOS_ACTUALES)) {
+        const v = x.requisitos?.[k];
+        if (!opcionesActuales(k).includes(v)) errores.push('Indique: ' + q.nombre);
+        else { r.requisitos[k] = v; if (['pendiente', 'proceso'].includes(v)) r.motivos.push(q.motivo); }
+      }
+      if (['requisitos', 'ambos'].includes(r.impedimento) && !r.motivos.length && !Object.values(r.requisitos).includes('desconoce')) errores.push('No marcó ningún requisito pendiente. Revise su respuesta anterior.');
+      if (r.motivos.length || ['requisitos', 'ambos'].includes(r.impedimento)) r.estado = 1;
+    }
+    if (necesitaEtapa(r.impedimento) && r.modalidad && r.modalidad !== SIN_MODALIDAD) {
+      if (!Object.hasOwn(ETAPAS_MODALIDAD[r.modalidad] ?? {}, x.etapaModalidad)) errores.push('Seleccione la etapa de su modalidad'); else r.etapaModalidad = x.etapaModalidad;
+      if (r.etapaModalidad === 'aprobado' && ['titulacion','ambos'].includes(r.impedimento)) errores.push('Si ya aprobó su modalidad, revise qué le falta en la pregunta anterior.');
+      if (r.estado !== 1 && r.etapaModalidad) r.estado = r.etapaModalidad === 'inicio' ? 2 : r.etapaModalidad === 'aprobado' ? 6 : 3;
+    }
+    if (r.modalidad === SIN_MODALIDAD && r.estado !== 1) r.estado = 2;
+    if (r.impedimento === 'titulacion' || r.impedimento === 'ambos') r.motivos.push('Requisito de titulación pendiente');
+    if (r.impedimento === 'tramites') {
+      if (r.modalidad === SIN_MODALIDAD) errores.push('Seleccione la modalidad antes de indicar que terminó todo.');
+      if (!Object.hasOwn(TRAMITES, x.tramitePendiente)) errores.push('Indique el trámite que está esperando'); else r.tramitePendiente = x.tramitePendiente;
+      if (r.tramitePendiente === 'otro') { r.otroTramite = texto(x.otroTramite, 300); if (!r.otroTramite) errores.push('Describa el trámite'); }
+      r.estado = r.tramitePendiente === 'fecha' || r.tramitePendiente === 'validacion' ? 4 : 6;
+      if (x.esperaDesde) {
+        if (!esFecha(x.esperaDesde) || x.esperaDesde < '1990-01-01' || x.esperaDesde > dia) errores.push('La fecha de inicio de espera no es válida');
+        else r.esperaDesde = x.esperaDesde;
+      }
+      if (typeof x.recibioComunicacion !== 'boolean') errores.push('Indique si recibió una comunicación institucional'); else r.recibioComunicacion = x.recibioComunicacion;
+    }
+    if (INTENCIONES.includes(x.intencion)) r.intencion = x.intencion; else errores.push('Indique cuándo desea culminar');
+    if (typeof x.necesitaAyuda !== 'boolean') errores.push('Indique si necesita asesoramiento'); else r.necesitaAyuda = x.necesitaAyuda;
+  }
+  return {respuesta: errores.length ? null : r, errores};
 }

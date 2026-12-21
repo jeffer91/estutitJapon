@@ -1,5 +1,5 @@
 // Matriz de matriculados en cursos: inglés, ejes transversales, práctica laboral y titulación. Cálculos puros.
-import {idDocumento, normalizarDocumento} from './catalogo.mjs?v=22';
+import {idDocumento, normalizarDocumento} from './catalogo.mjs?v=23';
 const norma = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 export const CURSOS = {a1: 'Inglés A1', a21: 'Inglés A2.1', a22: 'Inglés A2.2', b1: 'Inglés B1', coaching: 'Coaching ontológico', liderazgo: 'Neuroliderazgo', oratoria: 'Neurooratoria', practica: 'Práctica laboral I y II', complexivo: 'Examen complexivo', articulo: 'Artículo científico', proyecto: 'Proyecto experimental'};
 export const NIVELES_INGLES = ['a1', 'a21', 'a22', 'b1'], EJES = ['coaching', 'liderazgo', 'oratoria'], TITULACION = ['complexivo', 'articulo', 'proyecto'];
@@ -56,3 +56,4 @@ export function modalidadCursada(c) {
   const v = TITULACION.filter(k => c?.[k] && c[k].e !== 'reprobado').sort((a, b) => (c[b].e === 'aprobado') - (c[a].e === 'aprobado') || c[b].f.localeCompare(c[a].f));
   return v.length ? {nombre: CURSOS[v[0]], estado: c[v[0]].e} : null;
 }
+

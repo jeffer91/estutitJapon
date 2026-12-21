@@ -8,6 +8,7 @@ import {estudiante, administracion, comprobarReglas, COL} from '../encuesta/dato
 import * as c from '../encuesta/cripto.mjs';
 import {bloqueReglas, HUELLA_PENDIENTE} from '../encuesta/reglas.mjs';
 import {VACIO} from './ayudas.mjs';
+import * as K from '../encuesta/catalogo.mjs';
 const PROYECTO = 'demo-estutit', HOST = process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080';
 const db = fs.getFirestore(initializeApp({projectId: PROYECTO, apiKey: 'x'}));
 const [h, p] = HOST.split(':'); fs.connectFirestoreEmulator(db, h, Number(p));
@@ -100,4 +101,19 @@ test('recorrido completo con las reglas reales', async t => {
     const d = await n.sincronizar(null); assert.equal(Object.keys(d.perfiles).length, 39); assert.equal(Object.keys(d.respuestas).length, 34);
     await e.enviar(respuesta(5)); assert.equal((await n.recogerBuzon(d)).recibidas, 1);
   });
+  await t.test('encuesta 23: ambos recorridos pasan por Firebase cifrados y se conservan', async () => {
+    const n = await administracion(fs, db, nueva); assert.ok(await n.entrar());
+    const base = {versionEncuesta:23, consentimiento:'2026-12', modalidad:'Examen complexivo'};
+    await e.enviar({...base, cedula:cedula(36), graduadoDeclarado:true, tituloEstado:'incorporado', satisfaccion:Object.fromEntries(Object.keys(K.ASPECTOS_ACTUALES).map(k=>[k,4])), nps:9});
+    await e.enviar({...base, cedula:cedula(37), graduadoDeclarado:false, impedimento:'tramites', tramitePendiente:'firma', recibioComunicacion:false, intencion:'En 30 días', necesitaAyuda:true});
+    const crudos = await lista(100,COL.respuestas);
+    assert.equal(crudos.docs.length,2);
+    assert.ok(crudos.docs.every(d=>!('cedula' in d.data())));
+    const previo = await n.sincronizar(null); assert.deepEqual(await n.recogerBuzon(previo),{recibidas:2,descartadas:0});
+    const d = await n.sincronizar(previo), r = Object.values(d.respuestas).filter(x=>x.versionEncuesta===23);
+    assert.equal(r.length,2); assert.equal(r.find(x=>x.graduadoDeclarado).satisfaccion.general,4);
+    assert.equal(r.find(x=>!x.graduadoDeclarado).tramitePendiente,'firma');
+  });
+
 });
+

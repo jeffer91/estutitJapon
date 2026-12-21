@@ -44,3 +44,10 @@ Conexión directa del navegador a Firestore (proyecto `japon-49890`, plan Spark)
 ## Pruebas
 
 En `pruebas-encuesta/`: `npm test` (cálculos, importación, cifrado y exportación) y `npm install && npm run reglas` (reglas con el emulador oficial; requiere Java 21). GitHub Actions ejecuta ambas al publicar en `main`.
+
+
+## Encuesta v23 — graduación, recuperación y satisfacción
+
+El estudiante se identifica como antes, declara si ya se graduó y selecciona su modalidad. Para graduados se ofrecen las cinco modalidades identificadas (sin «otra modalidad»); se pregunta si se incorporó y recibió su título, se califican cinco aspectos sencillos, más recomendación NPS y mejora opcional. Para no graduados se ofrecen las tres modalidades vigentes o sin selección, se identifica el impedimento y se pregunta solo por requisitos, etapa de modalidad o trámite según corresponda. El certificado médico es un control de defensa; las horas y el nivel de idioma no se afirman universales en el nuevo formulario.
+
+Las respuestas v23 viajan por el mismo buzón cifrado y se validan de nuevo al recogerlas. Se conserva el historial y la validación de los formatos anteriores; la declaración no reemplaza una graduación confirmada explícitamente por administración. Los nuevos campos aparecen en fichas, filtros, indicadores y archivos Excel. No se modifica el esquema Firestore ni se despliegan reglas. Recargar el panel de administración antes de difundir la nueva encuesta: una pestaña antigua no entiende los datos v23. Probar con datos ficticios antes de uso masivo.

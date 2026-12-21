@@ -1,5 +1,5 @@
 // Matriz de titulación que la coordinación lleva a mano: documentos que faltan, tutor y tema. Cálculos puros.
-import {idDocumento, normalizarDocumento} from './catalogo.mjs?v=22';
+import {idDocumento, normalizarDocumento} from './catalogo.mjs?v=23';
 const norma = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
 const limpio = t => String(t ?? '').replace(/\s+/g, ' ').trim();
 const columnas = f => { const c = {}; for (const k of Object.keys(f ?? {})) c[norma(k)] ??= k; return c; };
@@ -71,3 +71,4 @@ export function cumpleDocumento(e, f) {
 }
 export const FILTRO_DOCS = {revisado: 'Con revisión de documentos', alguno: 'Le falta algún documento', uno: 'Le falta solo un documento', tramite: 'B1 aprobado, falta el certificado', materias: 'Con materias por aprobar', nada: 'Sin documentos registrados', ...Object.fromEntries(Object.entries(DOCS).map(([k, t]) => [k, 'Falta: ' + t]))};
 export const resumenDocs = l => Object.fromEntries(Object.keys(FILTRO_DOCS).map(k => [k, l.filter(e => cumpleDocumento(e, k)).length]));
+

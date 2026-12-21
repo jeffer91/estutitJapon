@@ -1,20 +1,20 @@
-import * as K from './catalogo.mjs?v=22';
+import * as K from './catalogo.mjs?v=23';
 import {h, selector, campo, tabla, aviso, ocupado, telefonoWhatsApp, enlaceWhatsApp} from './ui.mjs';
-import {unir, filtrar, calcular, fechaLocal, REQ} from './indicadores.mjs?v=22';
-import {CURSOS, EJES, ESTADO_CURSO, leerMatriz, sumar} from './matriz.mjs?v=22';
-import {TIPOS, SITUACION, tipoArchivo, leerMatriculas, matriculasDe, leerIes, leerDocentes, igualPlano} from './archivos.mjs?v=22';
-import {DOCS, FILTRO_DOCS, leerMatrizTitulacion, porAgregarDe, revisionesDe, soloTramite} from './titulacion.mjs?v=22';
-import {loQueFalta, textoPendientes, componer, consta, difiere, textoProceso, enTexto, enHtml} from './mensaje.mjs?v=22';
-import {vistaIndicadores} from './vista-indicadores.mjs?v=22';
+import {unir, filtrar, calcular, fechaLocal, REQ} from './indicadores.mjs?v=23';
+import {CURSOS, EJES, ESTADO_CURSO, leerMatriz, sumar} from './matriz.mjs?v=23';
+import {TIPOS, SITUACION, tipoArchivo, leerMatriculas, matriculasDe, leerIes, leerDocentes, igualPlano} from './archivos.mjs?v=23';
+import {DOCS, FILTRO_DOCS, leerMatrizTitulacion, porAgregarDe, revisionesDe, soloTramite} from './titulacion.mjs?v=23';
+import {loQueFalta, textoPendientes, componer, consta, difiere, textoProceso, enTexto, enHtml} from './mensaje.mjs?v=23';
+import {vistaIndicadores} from './vista-indicadores.mjs?v=23';
 import {PERIODO_ACTUAL} from './config.js';
-import {validarImportacion, filaEncabezado, CAMPOS, NIVEL_TITULACION, NIVEL_LISTA, cuenta} from './validar-importacion.mjs?v=22';
-import {HOJAS, libro, plantilla} from './exportar.mjs?v=22';
+import {validarImportacion, filaEncabezado, CAMPOS, NIVEL_TITULACION, NIVEL_LISTA, cuenta} from './validar-importacion.mjs?v=23';
+import {HOJAS, libro, plantilla} from './exportar.mjs?v=23';
 import {generarClave, huellaDeClave, claveConFormato} from './cripto.mjs';
-import {fusionar, cuerpo, puedeSerExtranjero} from './novedades.mjs?v=22';
+import {fusionar, cuerpo, puedeSerExtranjero} from './novedades.mjs?v=23';
 import {bloqueReglas} from './reglas.mjs';
 import {leerCopia, guardarCopia, borrarCopia} from './cache.mjs';
 const vista = document.getElementById('vista'), sesion = document.getElementById('sesion');
-const firebase = () => Promise.all([import('./firebase.mjs'), import('./datos.mjs?v=22')]).then(([f, d]) => ({...f, ...d}));
+const firebase = () => Promise.all([import('./firebase.mjs'), import('./datos.mjs?v=23')]).then(([f, d]) => ({...f, ...d}));
 let api = null, clave = '', datos = null, lista = [], filtros = {}, seccion = 'indicadores', error = e => e.message, reposo;
 const REGLAS_URL = 'https://console.firebase.google.com/project/japon-49890/firestore/rules';
 const MINUTOS = 20;
@@ -157,7 +157,7 @@ function barraFiltros() {
   return h('section', {class: 'panel filtros', 'aria-label': 'Filtros'}, h('div', {class: 'rejilla'},
     inp('texto', 'Buscar', {type: 'search', placeholder: 'Nombre, cédula o pasaporte'}), sel('carrera', 'Carrera', unicos('carrera')), sel('estado', 'Estado de titulación', [['sin', 'Sin información'], ...Object.entries(K.ESTADOS)])),
   h('details', {open: extra}, h('summary', {}, 'Más filtros'), h('div', {class: 'rejilla'}, sel('periodo', 'Período académico', unicos('periodo')), sel('sede', 'Sede', unicos('sede')), sel('nivel', 'Nivel', unicos('nivel')), sel('situacion', 'Matrícula', Object.entries(SITUACION)), sel('saldo', 'Saldo', [['si', 'Con saldo pendiente']]), sel('documento', 'Documentos', Object.entries(FILTRO_DOCS)), sel('listo', 'Listo para titularse', [['si', 'Sí'], ['no', 'No, le falta algo']]), sel('falta', 'Le falta solo', Object.entries(REQ)), sel('niveles', 'Malla aprobada', fase), sel('practicas', 'Prácticas (240 h)', fase), sel('vinculacion', 'Vinculación (96 h)', fase), sel('ingles', 'Inglés B1', fase), sel('ejes', 'Ejes transversales', fase), sel('carpeta', 'Carpeta', [['completo', 'Entregada'], ['no', 'Pendiente'], ...(filtros.carpeta === 'cero' ? [['cero', 'Pendiente']] : [])]),
-    sel('modalidad', 'Modalidad', [['con', 'Con modalidad'], ['sin', 'Sin modalidad'], ...K.MODALIDADES.map(propio)]), sel('respondio', 'Encuesta', [['si', 'Respondió'], ['no', 'No ha respondido']]), sel('difiere', 'Encuesta y registros', [['si', 'No coinciden'], ...Object.entries(K.EXPEDIENTE).map(([k, q]) => [k, 'No coincide: ' + q.nombre])]), sel('invitado', 'Invitación', [['si', 'Invitado por correo']]), sel('requisito', 'Requisito pendiente', K.REQUISITOS.map(propio)),
+    sel('modalidad', 'Modalidad', [['con', 'Con modalidad'], ['sin', 'Sin modalidad'], ...K.MODALIDADES.map(propio)]), sel('graduacionDeclarada', 'Graduación declarada', [['si', 'Sí'], ['no', 'No']]), sel('impedimento', 'Qué le impide graduarse', Object.entries(K.IMPEDIMENTOS)), sel('tramite', 'Trámite pendiente', Object.entries(K.TRAMITES)), sel('ayuda', 'Solicita asesoramiento', [['si', 'Sí']]), sel('respondio', 'Encuesta', [['si', 'Respondió'], ['no', 'No ha respondido']]), sel('difiere', 'Encuesta y registros', [['si', 'No coinciden'], ...Object.entries(K.EXPEDIENTE_TODOS).map(([k, q]) => [k, 'No coincide: ' + q.nombre])]), sel('invitado', 'Invitación', [['si', 'Invitado por correo']]), sel('requisito', 'Requisito pendiente', K.REQUISITOS.map(propio)),
     sel('intencion', 'Intención de culminar', K.INTENCIONES.map(propio)), sel('recuperacion', 'Etapa de recuperación', Object.entries(K.RECUPERACION)), inp('desde', 'Respondió desde', {type: 'date'}), inp('hasta', 'Respondió hasta', {type: 'date'}), inp('dias', 'Días de espera, mínimo', {type: 'number', min: 0}),
     h('label', {class: 'marca'}, h('input', {type: 'checkbox', checked: !!filtros.contacto, onchange: e => pon('contacto', e.target.checked ? K.hoy() : '')}), h('span', {}, 'Contacto programado para hoy o vencido')))),
   h('div', {class: 'acciones'}, cuenta, h('button', {class: 'enlace', onclick: () => { filtros = {}; pagina = 0; mostrar(); }}, 'Quitar filtros')));
@@ -196,7 +196,7 @@ function ficha(cedula) {
   const tel = telefonoWhatsApp(e.telefono), correo = e.correoPersonal || e.correoInstitucional;
   const saludo = `Reciba un cordial saludo, ${propio(e.nombres)}. Le escribimos del área de Titulación del Universitario Japón para acompañarle en su proceso de titulación.`;
   const c = {
-    modalidad: selector({}, [...new Set([...K.MODALIDADES_ACTIVAS, s.modalidad, K.SIN_MODALIDAD].filter(Boolean))].map(m => [m, m]), e.titulacion ? `Según la matriz de cursos: ${e.titulacion.nombre}` : e.modalidadTitulacion ? `Según el Excel: ${e.modalidadTitulacion}` : r?.modalidad ? `Según la encuesta: ${r.modalidad}` : 'Sin registrar', s.modalidad || ''),
+    modalidad: selector({}, [...new Set([...K.MODALIDADES_GRADUADOS, s.modalidad, K.SIN_MODALIDAD].filter(Boolean))].map(m => [m, m]), e.titulacion ? `Según la matriz de cursos: ${e.titulacion.nombre}` : e.modalidadTitulacion ? `Según el Excel: ${e.modalidadTitulacion}` : r?.modalidad ? `Según la encuesta: ${r.modalidad}` : 'Sin registrar', s.modalidad || ''),
     carpeta: h('input', {type: 'checkbox', checked: !!s.carpeta}), carpetaFecha: h('input', {type: 'date', value: s.carpeta || '', max: K.hoy()}),
     estado: selector({}, Object.entries(K.ESTADOS), 'Sin información', e.estado), etapa: selector({}, Object.entries(K.RECUPERACION), null, e.recuperacion),
     ultimo: h('input', {type: 'date', value: s.ultimoContacto || '', max: K.hoy()}), proximo: h('input', {type: 'date', value: s.proximoContacto || ''}),
@@ -230,11 +230,11 @@ function ficha(cedula) {
       bloqueF('Situación actual', dl([['Estado de titulación', e.estadoTexto], ['Días de espera', e.espera ? `${e.espera.dias} (${e.espera.proceso.toLowerCase()})` : 'No aplica'], ['Intención de culminar', e.intencion], ...(e.matricula ? [['Saldo', e.matricula.saldo ? `Tenía saldo pendiente en la matriz ${e.matricula.periodo}` : 'Sin saldo']] : [])]),
         e.motivos.length > 0 && h('div', {}, h('p', {class: 'nota'}, 'Pendientes declarados'), h('ul', {class: 'f-lista'}, e.motivos.map(m => h('li', {}, m))))),
       bloqueF('Seguimiento', dl([['Responsable', s.responsable], ['Último contacto', s.ultimoContacto], ['Próximo contacto', s.proximoContacto], ['Invitación a la encuesta', s.invitado], ['Observaciones', s.observaciones]])))],
-    Encuesta: [r?.requisitos && h('section', {class: 'f-bloque'}, h('h3', {}, 'Requisitos que declara'), tabla(['Requisito', 'Declara', 'Según registros', ''], Object.entries(K.EXPEDIENTE).map(([k, q]) => [q.nombre, K.DECLARA[r.requisitos[k]], K.DECLARA[consta(e, k)] ?? 'Sin dato', difiere(e, k) ? h('b', {class: 'etiqueta error'}, 'No coincide') : '']))),
+    Encuesta: [r?.requisitos && h('section', {class: 'f-bloque'}, h('h3', {}, 'Requisitos que declara'), tabla(['Requisito', 'Declara', 'Según registros', ''], Object.entries(K.EXPEDIENTE_TODOS).filter(([k]) => Object.hasOwn(r.requisitos, k)).map(([k, q]) => [q.nombre, K.ESTADOS_REQUISITO[r.requisitos[k]], K.DECLARA[consta(e, k)] ?? 'Sin dato', difiere(e, k) ? h('b', {class: 'etiqueta error'}, 'No coincide') : '']))),
       r ? h('div', {class: 'f-columnas'},
-      bloqueF('Respuesta', pares([['Fecha', fechaLocal(r.fecha)], ['Estado declarado', K.ESTADOS[r.estado]], ['Modalidad', r.modalidad], ['Motivos', r.requisitos ? '' : (r.motivos || []).join(', ')], ['Otro motivo', r.otroMotivo], ['Intención de culminar', r.intencion],
+      bloqueF('Respuesta', pares([['Fecha', fechaLocal(r.fecha)], ['Estado declarado', r.versionEncuesta === 23 && r.graduadoDeclarado ? 'Graduado' : K.ESTADOS[r.estado]], ['Modalidad', r.modalidad], ['¿Se graduó?', r.versionEncuesta === 23 ? (r.graduadoDeclarado ? 'Sí' : 'No') : ''], ['Incorporación', K.TITULO_ESTADOS[r.tituloEstado]], ['Impedimento', K.IMPEDIMENTOS[r.impedimento]], ['Etapa de titulación', K.ETAPAS_MODALIDAD[r.modalidad]?.[r.etapaModalidad]], ['Trámite', K.TRAMITES[r.tramitePendiente]], ['Otro trámite', r.otroTramite], ['Espera desde', r.esperaDesde], ['Recibió comunicación', r.recibioComunicacion == null ? '' : r.recibioComunicacion ? 'Sí' : 'No'], ['Necesita ayuda', r.necesitaAyuda == null ? '' : r.necesitaAyuda ? 'Sí' : 'No'], ['Motivos', (r.motivos || []).join(', ')], ['Otro motivo', r.otroMotivo], ['Intención de culminar', r.intencion],
         ...Object.keys(K.FECHAS).map(f => [K.etiquetaFecha(f, r.estado).replace('aprobaste tu', 'aprobó su').replace('tu incorporación', 'su incorporación'), r[f]])])),
-      (r.satisfaccion || r.nps != null) && bloqueF('Satisfacción', h('dl', {class: 'f-notas'}, Object.entries(r.satisfaccion || {}).map(([k, v]) => h('div', {}, h('dt', {}, K.ASPECTOS[k]), h('dd', {}, escala(v)))), r.nps != null && h('div', {}, h('dt', {}, 'Recomendaría el instituto'), h('dd', {}, h('b', {}, `${r.nps}/10`))))),
+      (r.satisfaccion || r.nps != null) && bloqueF('Satisfacción', h('dl', {class: 'f-notas'}, Object.entries(r.satisfaccion || {}).map(([k, v]) => h('div', {}, h('dt', {}, (K.ASPECTOS_ACTUALES[k] || K.ASPECTOS[k])), h('dd', {}, escala(v)))), r.nps != null && h('div', {}, h('dt', {}, 'Recomendaría el instituto'), h('dd', {}, h('b', {}, `${r.nps}/10`))))),
       (r.mejora || r.observaciones) && bloqueF('Comentarios', pares([['Debería mejorar', r.mejora], ['Observaciones', r.observaciones]])))
       : h('p', {class: 'vacio'}, 'Todavía no ha respondido la encuesta.')],
     Seguimiento: [h('form', {onsubmit: ev => { ev.preventDefault(); ocupado(boton, msg, guardar, x => error(x)); }}, h('div', {class: 'rejilla f-titulacion'}, campo('Tipo de titulación', c.modalidad), h('label', {class: 'marca'}, c.carpeta, h('span', {}, 'Entregó la carpeta de graduación')), carpetaCampo), h('div', {class: 'rejilla'}, campo('Estado de titulación', c.estado), campo('Etapa de recuperación', c.etapa), campo('Fecha de último contacto', c.ultimo), campo('Próximo contacto', c.proximo), campo('Responsable', c.responsable)),
@@ -263,7 +263,7 @@ function ficha(cedula) {
     poner('modalidad', c.modalidad.value, 'Tipo de titulación', c.modalidad.value || 'según el Excel o la encuesta');
     if ((s.carpeta || '') !== carpeta) { cambios.carpeta = carpeta; detalle.push(carpeta ? `Carpeta entregada el ${carpeta}` : 'Carpeta marcada como pendiente'); }
     const est = Number(c.estado.value) || null, etapa = Number(c.etapa.value);
-    if (est !== e.estado) { cambios.estadoTitulacion = est; cambios.estadoFecha = Date.now(); detalle.push('Estado: ' + (K.ESTADOS[est] ?? 'sin información')); }
+    if (est !== e.estado || (est === K.GRADUADO && s.estadoTitulacion !== K.GRADUADO)) { cambios.estadoTitulacion = est; cambios.estadoFecha = Date.now(); detalle.push('Estado: ' + (K.ESTADOS[est] ?? 'sin información')); }
     if (etapa !== e.recuperacion) { cambios.recuperacion = etapa; detalle.push('Etapa: ' + K.RECUPERACION[etapa]); }
     poner('ultimoContacto', c.ultimo.value, 'Último contacto'); poner('proximoContacto', c.proximo.value, 'Próximo contacto'); poner('responsable', c.responsable.value.trim(), 'Responsable');
     poner('observaciones', c.obs.value.trim(), 'Observaciones', 'actualizadas');
@@ -591,3 +591,4 @@ function verClave() {
 }
 ingreso();
 if (recordada()) vista.querySelector('form').requestSubmit();
+

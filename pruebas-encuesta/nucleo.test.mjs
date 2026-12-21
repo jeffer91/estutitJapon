@@ -210,3 +210,47 @@ test('importación: nivel, niveles aprobados y modalidad del reporte', () => {
   const t = validarImportacion([f('0102030400', '4TO NIVEL', '', ''), f('1710034065', '1ER NIVEL', '', ''), f('0102030401', '', '', '')]).filas.map(x => x.tipo);
   assert.deepEqual(t, ['nuevo', 'omitido', 'nuevo']);
 });
+
+
+test('encuesta 23: graduados, cinco aspectos, sin modalidades genéricas; preserva datos históricos', async () => {
+  const base = {versionEncuesta: 23, cedula: '0102030405', consentimiento: '2026-12', graduadoDeclarado: true, modalidad: 'Ensayo académico', tituloEstado: 'incorporado', satisfaccion: Object.fromEntries(Object.keys(K.ASPECTOS_ACTUALES).map(k => [k, 5])), nps: 0};
+  const r = K.validarRespuesta(base).respuesta;
+  assert.equal(r.estado, 9); assert.equal(Object.keys(r.satisfaccion).length, 5); assert.equal(r.nps, 0);
+  assert.deepEqual(K.validarRespuesta(r).respuesta, r);
+  for (const modalidad of ['Otra modalidad', 'Participación en congresos', K.SIN_MODALIDAD]) assert.equal(K.validarRespuesta({...base, modalidad}).respuesta, null);
+  assert.equal(K.validarRespuesta({...base, satisfaccion: {general: 4}}).respuesta, null);
+  assert.equal(K.validarRespuesta({...base, tituloEstado: ''}).respuesta, null);
+  const par = await c.crearPar(), sobre = await c.cifrarSobre(par.publica, r);
+  assert.deepEqual(await c.abrirSobre(par.privada, sobre), r);
+  assert.ok(sobre.datos.length < 20000);
+});
+
+test('encuesta 23: requisitos, modalidad, trámite y validaciones por rama', () => {
+  const base = {versionEncuesta: 23, cedula: '0102030405', consentimiento: '2026-12', graduadoDeclarado: false, modalidad: 'Proyecto experimental', intencion: 'En 30 días', necesitaAyuda: false};
+  const requisitos = Object.fromEntries(Object.keys(K.REQUISITOS_ACTUALES).map(k => [k, k === 'medico' || k === 'convalidacion' ? 'na' : 'cumplido']));
+  const validar = x => K.validarRespuesta({...base, ...x}, '2026-12-21').respuesta;
+  const r = validar({impedimento: 'ambos', requisitos: {...requisitos, ingles: 'pendiente'}, etapaModalidad: 'anillado'});
+  assert.equal(r.estado, 1); assert.deepEqual(r.motivos, ['Inglés o segunda lengua', 'Requisito de titulación pendiente']); assert.equal(r.etapaModalidad, 'anillado');
+  assert.deepEqual(K.validarRespuesta(r).respuesta, r);
+  assert.equal(validar({impedimento: 'ambos', requisitos, etapaModalidad: 'anillado'}), null);
+  assert.equal(validar({impedimento: 'titulacion', etapaModalidad: 'publicacion'}), null);
+  assert.equal(validar({impedimento: 'titulacion', modalidad: 'Ensayo académico', etapaModalidad: 'inicio'}), null);
+  assert.equal(validar({impedimento: 'titulacion', etapaModalidad: 'aprobado'}), null);
+  const t = validar({impedimento: 'tramites', tramitePendiente: 'firma', esperaDesde: '2026-12-01', recibioComunicacion: false});
+  assert.equal(t.estado, 6); assert.deepEqual(K.espera(t, '2026-12-21'), {proceso: K.TRAMITES.firma, dias: 20});
+  assert.equal(validar({impedimento: 'tramites', tramitePendiente: 'firma', esperaDesde: '2026-12-22', recibioComunicacion: false}), null);
+  assert.equal(validar({impedimento: 'tramites', tramitePendiente: 'otro', recibioComunicacion: true}), null);
+});
+
+test('encuesta 23: panel, filtros, exportación y prioridad del estado administrativo', () => {
+  const p = {cedula: '0102030405', nombres: 'Prueba', apellidos: 'Sintética', carrera: 'Software', nivel: 'Nivel 4'};
+  const r = K.validarRespuesta({versionEncuesta: 23, cedula: p.cedula, consentimiento: '2026-12', graduadoDeclarado: false, modalidad: 'Examen complexivo', impedimento: 'tramites', tramitePendiente: 'firma', recibioComunicacion: false, intencion: 'En 30 días', necesitaAyuda: true}).respuesta;
+  const datos = {perfiles: {[p.cedula]:p}, respuestas: {x:{...r, fecha: 200}}, seguimiento: {[p.cedula]: {estadoTitulacion:9, estadoFecha:100}}};
+  const lista = unir(datos), k = calcular(lista);
+  assert.equal(k.graduados, 1); assert.equal(k.noGraduadosDeclarados, 1); assert.equal(k.ayuda, 1);
+  assert.equal(filtrar(lista, {graduacionDeclarada:'no', tramite:'firma', ayuda:'si'}).length, 1);
+  assert.equal(filtrar(lista, {graduacionDeclarada:'si'}).length, 0);
+  const fila = HOJAS.respuestas[1]({lista, respuestas: datos.respuestas})[0];
+  assert.equal(fila['Se graduó (declarado)'], 'No'); assert.equal(fila['Trámite pendiente'], K.TRAMITES.firma);
+  assert.equal(fila['Recibió comunicación'], 'No');
+});
