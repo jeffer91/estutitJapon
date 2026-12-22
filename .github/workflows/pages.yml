@@ -28,12 +28,17 @@ jobs:
           node --test actas-test.mjs public-schedules.test.mjs
           for f in encuesta/*.mjs; do node --check "$f"; done
           node --test pruebas-encuesta/nucleo.test.mjs
+          node --check encu-stats/stats.mjs
+          node --check encu-stats/model.mjs
+          node --test encu-stats/model.test.mjs
       - uses: actions/configure-pages@v5
       - name: Preparar sitio estático
         run: |
           mkdir _site
           cp index.html styles.css app.js public-schedules.mjs logo.svg actas.css actas-ui.mjs actas-model.mjs actas-export.mjs _site/
           cp -R encuesta _site/
+          mkdir -p _site/encu-stats
+          cp encu-stats/index.html encu-stats/stats.mjs encu-stats/model.mjs _site/encu-stats/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
