@@ -4,7 +4,7 @@ import {unir, filtrar, calcular, fechaLocal, REQ} from './indicadores.mjs?v=23';
 import {CURSOS, EJES, ESTADO_CURSO, leerMatriz, sumar} from './matriz.mjs?v=23';
 import {TIPOS, SITUACION, tipoArchivo, leerMatriculas, matriculasDe, leerIes, leerDocentes, igualPlano} from './archivos.mjs?v=23';
 import {DOCS, FILTRO_DOCS, leerMatrizTitulacion, porAgregarDe, revisionesDe, soloTramite} from './titulacion.mjs?v=23';
-import {loQueFalta, textoPendientes, componer, consta, difiere, textoProceso, enTexto, enHtml} from './mensaje.mjs?v=23';
+import {ASUNTO_SEGUIMIENTO, correoSeguimiento, consta, difiere, enTexto, enHtml} from './mensaje.mjs?v=41';
 import {gruposCorreo, destinatariosVigentes, diagnosticoCorreo} from './correo-seguimiento.mjs?v=35';
 import {vistaIndicadores} from './vista-indicadores.mjs?v=23';
 import {PERIODO_ACTUAL} from './config.js';
@@ -414,14 +414,13 @@ function verNovedades() {
 // ---------- Correos ----------
 // Abre borradores en Outlook web; quien envía es la persona. Nada sale de aquí automáticamente.
 const LOTE_CORREO = 10, ENCUESTA_URL = new URL('./', location.href.split(/[?#]/)[0]).href;
-const correo = {grupo: 'nuevos', cual: 'correoInstitucional', modo: 'uno', asunto: 'IMPORTANTE: requisitos pendientes de titulación - Universitario Japón', horario: 'de lunes a viernes, de 8:00 a 17:00', firma: null,
-  texto: `{nombre}\nCarrera: {carrera}\n\nReciba un cordial saludo. Soy el {yo}, del {cargo}. {pendientes}\n\n**Muy importante: si no completa todos los requisitos y aprueba su titulación, no podrá graduarse.**\n\n{proceso}\n\nLe solicito actualizar el estado de su expediente en este formulario:\n${ENCUESTA_URL}\n\nSi algún requisito está mal registrado, con gusto le ayudamos a validarlo. Estoy para ayudarle de forma personalizada.\n\nAtención: {horario}, al {telefono}.\nNovedades: {correo}\n\nAtentamente,\n{yo}\n{area}\nUniversitario Japón`};
+const correo = {grupo: 'nuevos', cual: 'correoInstitucional', modo: 'uno', asunto: ASUNTO_SEGUIMIENTO, horario: 'lunes a viernes, de 08:00 a 17:00'};
 // Los datos de quien firma se guardan en el expediente privado, no en el código. El enlace de acceso puede traerlos la primera vez.
 const FIRMA_FIJA = Object.freeze({yo:'Jefferson Villarreal', cargo:'área de Titulación', telefono:'0984082332', correo:'proyectostitulacion@itsjapon.edu.ec'});
 const firma = () => FIRMA_FIJA;
 const enlaceOutlook = p => 'https://outlook.office.com/mail/deeplink/compose?' + Object.entries(p).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 const direccion = e => correo.cual === 'correoPersonal' ? e.correoPersonal || e.correoInstitucional : e.correoInstitucional || e.correoPersonal;
-const cartaPara = e => componer(correo.texto, {...firma(), horario: correo.horario, area: firma().cargo.replace(/^./, c => c.toUpperCase()), nombre: e ? propio(`${e.nombres} ${e.apellidos}`) : '', carrera: e ? K.carreraLegible(e.carrera) : '', pendientes: textoPendientes(e ? loQueFalta(e) : []), proceso: textoProceso(e)});
+const cartaPara = e => correoSeguimiento({nombre: e ? propio(`${e.nombres} ${e.apellidos}`) : '', carrera: e ? K.carreraLegible(e.carrera) : '', url: ENCUESTA_URL, yo: firma().yo, telefono: firma().telefono, correo: firma().correo, horario: correo.horario});
 const mensajePara = e => enTexto(cartaPara(e));
 let paginaCorreo = 0;
 async function actualizarCorreo() {
@@ -507,7 +506,7 @@ function verCorreos(l) {
   copiar.onclick = async () => { if(bloqueado) return; bloqueado=true;rotulos(); try { const v=await vigentes(sel().map(e=>e.cedula)); if(v.length){await navigator.clipboard.writeText(v.map(direccion).join('; '));aviso(msg,`${v.length} direcciones verificadas y copiadas.`);} else aviso(msg,'No quedan direcciones elegibles.'); } catch(e){aviso(msg,error(e),'error');} finally {bloqueado=false;rotulos();} };
   marcar.onclick = () => ocupado(marcar,marcaMsg,async()=>{
     const x=marcaSel(); if(!confirm('¿Confirmas que enviaste realmente los '+x.length+' correos seleccionados en Outlook?')) return; let n=0; // solo borradores abiertos y seleccionados por el operador
-    try { for(const e of x){datos.seguimiento[e.cedula]=await api.guardarSeguimiento(e.cedula,{correoPreparado:null,invitado:K.hoy(),ultimoContacto:K.hoy(),invitadoFechaHora:new Date().toISOString(),invitaciones:(Number(e.s.invitaciones)|| (e.s.invitado?1:0))+1},grupo==='nuevos'?'Se envió por correo lo que le falta y la invitación a la encuesta':'Se envió por correo un recordatorio de la encuesta');n++;contarReposo();} }
+    try { for(const e of x){datos.seguimiento[e.cedula]=await api.guardarSeguimiento(e.cedula,{correoPreparado:null,invitado:K.hoy(),ultimoContacto:K.hoy(),invitadoFechaHora:new Date().toISOString(),invitaciones:(Number(e.s.invitaciones)|| (e.s.invitado?1:0))+1},'Se envió por correo un recordatorio de seguimiento de titulación');n++;contarReposo();} }
     catch(e){throw new Error(`${error(e)} Se marcaron ${n} de ${x.length}.`);} finally {lista=enTitulacion();guardarCopia(clave,datos);}
     mostrar();aviso(document.getElementById('general'),`${n} marcados como enviados.`);
   },e=>e.message).then(rotulos);

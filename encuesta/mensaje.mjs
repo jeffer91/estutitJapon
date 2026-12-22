@@ -40,3 +40,10 @@ export function consta(e, k) {
 }
 export const difiere = (e, k) => { const a = e.r?.requisitos?.[k], b = consta(e, k); return !!a && !['na', 'desconoce'].includes(a) && !!b && (a === 'cumplido') !== (b === 'cumplido'); };
 
+
+// Recordatorio institucional: no incorpora requisitos, diagnósticos ni modalidad individual.
+export const ASUNTO_SEGUIMIENTO = 'Recordatorio de seguimiento a su proceso de titulación – Universitario Japón';
+export function correoSeguimiento({nombre = '', carrera = '', url, yo, telefono, correo, horario}) {
+  const saludo = nombre ? 'Estimado/a ' + nombre + ':' : 'Estimado/a estudiante:';
+  return componer(`{saludo}\n\nCarrera: {carrera}\n\nReciba un cordial saludo del Área de Titulación del Universitario Japón.\n\nComo parte del seguimiento institucional a su proceso de titulación, solicitamos actualizar la información sobre su situación actual mediante el siguiente formulario:\n\n{url}\n\n**Su participación es importante para conocer el estado de su proceso y brindarle el acompañamiento necesario hasta la culminación de su titulación.**\n\nEn caso de requerir asesoramiento o presentar alguna novedad, puede comunicarse a través de nuestros canales de atención.\n\n- Horario: {horario}.\n- Teléfono: {telefono}.\n- Correo: {correo}.\n\nAtentamente,\n\nMSc. {yo}\nÁrea de Titulación\nUniversitario Japón`, {saludo, nombre, carrera, url, yo, telefono, correo, horario});
+}

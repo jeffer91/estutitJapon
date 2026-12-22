@@ -11,7 +11,7 @@ import * as K from '../encuesta/catalogo.mjs';
 import {clasificarCurso, esMatriz, leerMatriz, sumar} from '../encuesta/matriz.mjs';
 import {tipoArchivo, leerMatriculas, matriculasDe, leerIes, leerDocentes} from '../encuesta/archivos.mjs';
 import {leerObservacion, leerMatrizTitulacion, revisionesDe, porAgregarDe} from '../encuesta/titulacion.mjs';
-import {loQueFalta, textoPendientes, componer, consta, difiere, textoProceso, enTexto, enHtml} from '../encuesta/mensaje.mjs';
+import {ASUNTO_SEGUIMIENTO, correoSeguimiento, loQueFalta, textoPendientes, componer, consta, difiere, textoProceso, enTexto, enHtml} from '../encuesta/mensaje.mjs';
 import {EXPEDIENTE, carreraLegible} from '../encuesta/catalogo.mjs';
 import {fusionar, cuerpo, puedeSerExtranjero} from '../encuesta/novedades.mjs';
 import {createRequire} from 'node:module';
@@ -273,3 +273,17 @@ test('correos: diagnóstico separa requisitos institucionales, desconocidos y de
 });
 
 test('correos: bloquea duplicados, preparados, respuestas directas y recordatorios prematuros',()=>{const e=(cedula,correo,s={})=>({cedula,correo,s,r:null,graduado:false});const a=e('a','a@x.ec',{respondioCorreo:'2026-12-21'}),b=e('b','A@x.ec'),c=e('c','c@x.ec',{correoPreparado:'2026-12-21'}),d=e('d','d@x.ec',{invitado:'2026-12-20'}),f=e('f','f@x.ec'),g=e('g','F@x.ec');const q=gruposCorreo([a,b,c,d,f,g],e=>e.correo,'2026-12-21');assert.deepEqual(q.nuevos.map(e=>e.cedula),['f']);assert.deepEqual(q.recordar,[]);assert.deepEqual(q.preparados.map(e=>e.cedula),['c']);assert.deepEqual(q.correoRespondido.map(e=>e.cedula),['a']);});
+
+
+test('recordatorio institucional individual y grupal, sin pendientes ni diagnóstico', () => {
+  const datos = {url:'https://jeffer91.github.io/estutitJapon/encuesta/', yo:'Jefferson Villarreal', telefono:'0984082332', correo:'proyectostitulacion@itsjapon.edu.ec', horario:'lunes a viernes, de 08:00 a 17:00'};
+  assert.match(ASUNTO_SEGUIMIENTO, /^Recordatorio de seguimiento/);
+  const individual = correoSeguimiento({...datos, nombre:'Ana Pérez', carrera:'Desarrollo de Software', pendientes:'NO INCLUIR', proceso:'NO INCLUIR'});
+  assert.match(individual, /^Estimado\/a Ana Pérez:\n\nCarrera: Desarrollo de Software/);
+  assert.ok(individual.includes(datos.url)); assert.ok(individual.includes('MSc. Jefferson Villarreal'));
+  assert.doesNotMatch(individual, /pendiente|requisito|no podrá graduarse|NO INCLUIR|\{\w+\}/i);
+  const grupo = correoSeguimiento(datos);
+  assert.match(grupo, /^Estimado\/a estudiante:/); assert.doesNotMatch(grupo, /Carrera:|Ana Pérez|\{\w+\}/);
+  assert.ok(enTexto(individual).includes('SU PARTICIPACIÓN ES IMPORTANTE'));
+  assert.ok(enHtml(individual).includes('<b><u>Su participación es importante'));
+});
