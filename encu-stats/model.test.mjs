@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {latest,distribution,rating,recommendation,graduated,dateKey} from './model.mjs';
+const p=new Map([['a',{carrera:'X'}],['b',{carrera:'Y'}]]);
+const records=new Map([['1',{cedula:'a',fecha:1,nps:0}],['2',{cedula:'a',fecha:2,nps:10,satisfaccion:{general:4},graduadoDeclarado:true}],['3',{cedula:'b',fecha:3,nps:7,satisfaccion:{general:2},graduadoDeclarado:false}],['4',{cedula:'c',fecha:4}],['5',{cedula:'b',fecha:5,eliminado:true}]]);
+const rows=latest(records,p);
+assert.equal(rows.length,2);
+assert.equal(rows[0].nps,10);
+assert.equal(recommendation(rows).nps,50);
+assert.equal(rating(rows,'general').avg,3);
+assert.equal(distribution(rows,graduated).n,2);
+assert.equal(graduated({estado:10}),null);
+assert.equal(distribution(rows,r=>r.inexistente).n,0);
+assert.equal(distribution([{a:['x','x','y']}],r=>r.a).items[0][1],1);
+assert.equal(recommendation([]).nps,null);
+assert.equal(dateKey({fecha:Date.UTC(2026,11,23,2)}),'2026-12-22');
+console.log('Pruebas de agregación correctas');
